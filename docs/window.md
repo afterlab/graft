@@ -7,7 +7,7 @@ window, and a double click there maximizes it. The Preferences window has the sa
 The canvas is in the middle. Around it are three areas that stay closed until you need them.
 
 <p align="center">
-  <img src="images/canvas.jpg" alt="The window: Workflows on the left, the canvas with a finished workflow, the Run widget and the minimap, Outputs on the right">
+  <img src="images/canvas.jpg" alt="The window: Workflows on the left, the canvas with a finished workflow and the Run widget, Outputs on the right">
 </p>
 
 | Where | Tabs at first | Open or close |
@@ -43,11 +43,17 @@ Graft opens on the Start page. Help > Start Page (Ctrl+Shift+N) shows it again.
   **Get it ready** fetches Python and the model and shows how far it is. You can go on working, lose the connection or close Graft: it goes on
   from where it was. Then **Write what you want to see** opens the workflow with the cursor in its prompt. The list beside it has other models, and
   **Not now** puts the card away.
+- **Yours** has [your own templates](workflows.md#your-own-templates), the newest first, once you have saved one. The list on the left has
+  all of them.
 - **Good first choices** are templates for a start. The list on the left shows all of them by kind, and the search finds them by name, model or
   task. A card says how much is still to download, or that everything is there. "and Python" beside the size means that Python comes with it, once.
 - **By keyboard:** Tab goes through the page, the arrow keys go from card to card, Enter opens one, and Esc clears the search.
 - **Take the tour** shows on a workflow where to write, how to run, and where results, models and the Assistant are. It also starts by
   itself with the first workflow you open from this page.
+
+<p align="center">
+  <img src="images/own-templates.jpg" alt="The Start page with templates of your own: the newest three under Yours, each with its picture, description and date, above the good first choices, and Yours with their number in the list on the left">
+</p>
 
 ## Find an action
 
@@ -128,10 +134,10 @@ say, and holds everything that stops.
   steps its sampler has done, as the status bar says it; click the time for how long it took so far), how many failed, and the node at
   work with its step. The first run after a start reads **Starting Python** while the worker comes up, and **loading** while a model is
   read from disk or moved to the graphics card. The bar is that of the whole batch, or of the run when there is only one.
-- **Stopping.** One run stops at once. With more to come, Stop asks first: **This run** stops the current one and goes on with the
-  next, **All 256 left** ends them all; Esc, the cross or 6 seconds without an answer close the question. Then it reads "Stopping" until
-  the runs have really ended. When others have runs in the queue too, **Every run** stops those as well.
-- **Resume.** The runs that All left stopped are kept, also when Graft is closed or crashes: **Resume 256** goes on with them in the same
+- **Stopping.** One run stops at once. With more to come, Stop [asks first](#questions-before-something-happens): **Stop This Run** ends the current one
+  and goes on with the next, **Stop All 256** ends them all. The runs go on while the question is open, and it counts with them. Then the widget
+  reads "Stopping" until the runs have really ended. When others have runs in the queue too, **Stop Every Run** stops those as well.
+- **Resume.** The runs that Stop All stopped are kept, also when Graft is closed or crashes: **Resume 256** goes on with them in the same
   count and with their seeds. The cross lets them go ([what is kept](workflows.md#pause-resume-and-what-is-kept)).
 - **Pause** lets the run that goes end and starts no other until you press **Resume**. When the disk is short of room Graft pauses by itself
   and says how much is free; a click on that opens the output folder. It also pauses by itself when Python does not start, or when two runs in a
@@ -142,13 +148,15 @@ say, and holds everything that stops.
   their inputs and seeds.
 - **When the workflow cannot run** Run is grey, and **Show** (or a click on Run) selects the node and opens what fixes it.
 
-Drag the widget to another edge or corner, or hide it in the View menu. Ctrl+Enter is Run and Ctrl+. is Stop, wherever the widget is; with
-the question open, Left, Right and Enter answer it. Tab and the arrow keys reach every button. Esc never stops
+Drag the widget to another edge or corner, or hide it in the View menu. Ctrl+Enter is Run and Ctrl+. is Stop, wherever the widget is.
+Tab and the arrow keys reach every button. Esc never stops
 a run. It counts the same runs as the Queue and the status bar; runs you bring back go on where they were stopped.
 
 ## Workflows and Templates
 
 **Templates** has a ready workflow for each model, grouped by model, with a search. Small technical tests are folded at the end.
+[Your own templates](workflows.md#your-own-templates) are the first group, **Yours**: right-click a workflow's tab and choose **Save as
+Template…** to make one.
 
 Lists that fold are trees: what is in an open heading or row stands indented under it, with a thin line. Right opens it and Left closes it, or goes to
 the row it is in.
@@ -206,11 +214,15 @@ Keys, after a click in Outputs:
 | F, 1 | Fit the view (or put a model, splat or material back as it was), actual size |
 | M | Next view: the output, the comparisons, its settings, the mask painter |
 | G | Frame guides and scopes |
-| Delete, then Enter or Esc | Move the output, or all chosen ones, to the trash, or not |
+| Delete | Move the output, or all chosen ones, to the trash, after a question that shows them (Enter: yes, Esc: no) |
 | Ctrl+Z | Take back the last mark, deletion or move; while painting a mask, undo a stroke (Ctrl+Shift+Z: redo) |
 | Esc | Leave the choice of several, the comparison, the settings or the mask painter, then the full view |
 
 In the full view Up and Down go to the previous and the next output too, and Page Up and Page Down go ten further.
+
+<p align="center">
+  <img src="images/outputs.jpg" alt="The full view of Outputs: one picture of 28, Reject and Keep with their keys under it, a strip of the others with their marks, and how many are kept, rejected and still to go">
+</p>
 
 - A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
   move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
@@ -244,7 +256,8 @@ In the full view Up and Down go to the previous and the next output too, and Pag
   pictures do not hold the window up.
 - **Paint Mask** in the menu paints a mask on any picture: paint or erase, a slider for the brush, undo, redo, invert and clear. A mask you have not saved stays when you select another
   output (its thumbnail says **Mask**) and is there when you come back, until you save or clear it or close Graft.
-- Deleting moves the file and what Graft saved with it to the system's trash. **Undo** in the message, or Ctrl+Z, brings it back (on macOS
+- Deleting asks first, over the window, with the picture and its name (of several, how many and the first few). It moves the file and what Graft saved
+  with it to the system's trash. **Undo** in the message, or Ctrl+Z, brings it back (on macOS
   take it out of the Trash).
 - **Copy Image**, **Copy File Path**, **Save a Copy…** and **Move to Folder…** are in the menu. On Linux, Copy Image needs `wl-copy`
   (Wayland) or `xclip` (X11); without them Graft offers the file path instead.
@@ -256,7 +269,7 @@ In the full view Up and Down go to the previous and the next output too, and Pag
 - The small pictures of the list are kept in Graft's cache folder (`thumbs`, at most 200 MB), so the next start shows them at once.
 
 <p align="center">
-  <img src="images/photo-to-3d.jpg" alt="The window with a 3D model of a scooter selected in Outputs on the right: the model, the button that puts it back, its number of triangles, its name, size, date and seed, and the thumbnails under it">
+  <img src="images/photo-to-3d.jpg" alt="The window after a photo became a 3D model: the photo of a scooter and the steps on the canvas, and the model selected in Outputs on the right, with the button that puts it back, its number of vertices and triangles, its name, size, date and seed, and the thumbnails under it">
 </p>
 
 ## Models
@@ -277,6 +290,10 @@ under every such list:
 Window > Assets (or the cube in the status bar) opens a tab with what you use again and again: characters, places, objects, styles,
 pictures, videos, sounds, texts and other files, for every workflow. An asset has a name, and **@name in any prompt** gives the model its
 files. Your files stay on this PC; Graft sends them nowhere. [Assets](assets.md) shows it step by step, with what each model does with them.
+
+<p align="center">
+  <img src="images/assets.jpg" alt="The Assets page: the types and tags on the left, and a card with picture, name, type and tags for each asset, such as @driver, @tanker and @night_crossing">
+</p>
 
 - **Adding:** press **Add asset**, drop files on the tab, or paste a picture. All files of a character dropped together become one asset, with its name and
   the labels (face, body, side, voice) taken from the file names; change any of them, or choose one asset for each file. The
@@ -328,6 +345,12 @@ named asset goes to whom; its cross takes the name out again. **+** also offers 
 a card with its picture and **Undo**, and before it deletes something or a program reads your assets, it asks; nothing is deleted or sent
 before your answer.
 
+Runs that go on by themselves have a card in the chat with their progress and **Stop**, and then their results with the values that tell them apart
+([Runs](assistant.md#runs)).
+
+**While an answer comes**, **Enter** in the message box sends your message into it and **Ctrl+Enter** keeps the message for after the answer; the button reads **Steer**, its
+arrow has both, and Stop (**Esc**) stands beside it ([Steer an answer](assistant.md#steer-an-answer-while-it-comes)).
+
 ### Names in a prompt
 
 Type **@** in a prompt, in a text node or in the larger editor. The list opens at once, the last used first, then all of them, each with its picture. Go on
@@ -367,6 +390,10 @@ inputs and seeds, also after a restart. **Stop Run** stops one run and the batch
 Stopped runs come back with **Resume**, cancelled ones with **Bring Back**. A batch whose rest waits for Resume reads "Stopped at 3 of 12".
 [More about batches](workflows.md#the-queue).
 
+Runs that the Assistant or an agent started with other values (three step counts, say) show those values beside each run, in the Queue and its history.
+
+**Clear…** in the history asks first; the list is then gone for good, the files the runs saved stay.
+
 **Log** has the messages of the engine and the nodes. Click a line to read all of it, copy it, or show the run it is about.
 A node with a warning mark ran and has something to say, such as a setting that had no effect: hover it to read it.
 
@@ -377,6 +404,21 @@ and the loaded models; click to keep it open.
 When several runs have ended, it says how many were done and failed and how long they took, until you click it.
 
 Quitting or closing the window while runs wait or go asks first and says how many are kept for the next start and how many end.
+
+## Questions before something happens
+
+When you delete, remove, stop or discard something and Graft asks first, the question stands in the middle of the window with everything else
+dimmed, wherever you began: a side bar, a menu, a card or the full view. In Preferences it stands over the Preferences window.
+
+- The title names what it is about, a line says what happens and whether it can come back, and the button says what it does. The button is red only when
+  something goes for good.
+- With more than three answers, or when they do not fit on one line, they stand one below the other: the usual one first, Cancel last.
+- **Esc**, Cancel and a click beside the question leave everything as it is. Enter presses the button that is lit: that is Cancel when something would
+  go for good, otherwise the action. Tab goes from button to button.
+- Nothing behind it can be clicked and no key reaches it, but runs, downloads and answers go on. When what it asks about is gone meanwhile, the
+  question closes.
+
+The Assistant asks in the chat, where you see what it wants to do and why. What can be undone at once, such as an edit on the canvas, is not asked about.
 
 ## Preferences
 

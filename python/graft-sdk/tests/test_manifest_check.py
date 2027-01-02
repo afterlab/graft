@@ -318,6 +318,14 @@ class Nodes(unittest.TestCase):
         node = self.node(inputs=[{"name": "a", "ty": "Int"}], require_any=[["a", "b"]])
         self.assertEqual(manifest_check._check_node(node), ["N: require_any names 'b', which is not an input"])
 
+    def test_writes_is_one_word_and_for_output_nodes(self):
+        def lines(**keys):
+            return manifest_check._check_node(self.node(**keys))
+
+        self.assertEqual(lines(output_node=True, writes="session"), [])
+        self.assertEqual(len(lines(output_node=True, writes="temp")), 1)
+        self.assertEqual(len(lines(writes="session")), 1)
+
     def test_an_output_depends_on_choices_that_are_there(self):
         choice = g.In("mode", "String", default="a", choices=["a", "b"]).spec()
         plain = g.In("text", "String").spec()

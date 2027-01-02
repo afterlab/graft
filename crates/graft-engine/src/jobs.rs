@@ -45,8 +45,8 @@ pub enum NodeRunState {
     },
     /// Stopped by a cancel while it ran.
     Cancelled,
-    /// Never ran: an upstream node failed, the job was cancelled first, or the run did not approve
-    /// its side effect.
+    /// Never ran: an upstream node failed, the job was cancelled first, or the run holds what it does
+    /// (`JobSnapshot.held`, `RunEvent::NodeHeld`) or what it needs (`JobSnapshot.not_run`).
     Skipped,
 }
 
@@ -68,6 +68,19 @@ pub struct JobSnapshot {
     /// Why a queued job does not start: the queue is paused (`Paused: disk space …`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<String>,
+    /// The nodes this run did not perform because it was asked to hold them. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<graft_graph::HeldNode>,
+    /// The nodes that were skipped because they need a held one. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_run: Vec<graft_graph::NotRun>,
+    /// The values this run was given in place of those of the workflow, by `node:port` (`RunRequest.sets`). Added in
+    /// 0.1.6.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
+    /// How long it has run, or ran; none before it starts. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -99,7 +112,9 @@ pub struct OutputRecord {
     pub height: Option<u32>,
     pub duration_ms: Option<u64>,
     pub kind: OutputKind,
-    /// Sidecar `<file>.graft-manifest.json`.
+    /// A [`RunManifest`](crate::RunManifest) as JSON, there once the job has ended: `<data>/output-records/open/<job>.json`,
+    /// or `<file>.graft-manifest.json` beside a preview and, with `[outputs] details_file` on, beside a saved output. The
+    /// newest ones stay there; [`records::present`](crate::records::present) brings one back.
     pub manifest: PathBuf,
     /// The file metadata its producer gave (`FileValue.meta`: mime, width, height, fps, frames,
     /// duration_ms, sample_rate, channels, has_audio, codec, role, poster; control-media.md §5.1);
@@ -207,6 +222,12 @@ pub enum RunEvent {
         job: JobId,
         node: String,
         message: String,
+    },
+    /// A node does not run because the run holds what it does; its state is `skipped`. Added in 0.1.6.
+    NodeHeld {
+        job: JobId,
+        #[serde(flatten)]
+        held: graft_graph::HeldNode,
     },
     JobFinished {
         job: JobId,

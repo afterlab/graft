@@ -361,7 +361,7 @@ pub async fn sync(workflow: PathBuf, yes: bool) -> CliResult {
     let graph = graph_io::load_graph(&workflow)?;
     let session = open("graft plugin sync").await?;
     let result = async {
-        let check = session.api.check_plugins(GraphSource::Graph { graph: graph.clone() }).await?;
+        let check = session.api.check_plugins(GraphSource::graph(graph.clone())).await?;
         if check.needs.is_empty() {
             println!("every plugin {} uses is installed as recorded ({})", workflow.display(), check.satisfied.join(", "));
             print_env_lines(&session.api, &check.satisfied).await;
@@ -374,7 +374,7 @@ pub async fn sync(workflow: PathBuf, yes: bool) -> CliResult {
         if !confirm("Install these plugins exactly as the workflow records them? They run their own code with your permissions.", yes) {
             return Ok(Some(None));
         }
-        let report = session.api.sync_plugins(PluginSync { graph: GraphSource::Graph { graph }, approved: true, origin: Origin::Cli }).await?;
+        let report = session.api.sync_plugins(PluginSync { graph: GraphSource::graph(graph), approved: true, origin: Origin::Cli }).await?;
         let names: Vec<String> = report.installed.iter().map(|p| p.name.clone()).chain(report.remaining.satisfied.iter().cloned()).collect();
         for p in &report.installed {
             println!("installed {} {}: {}", p.name, p.version, source_text(p));
@@ -409,12 +409,7 @@ pub async fn run_check(
     graph: &graft_core::graph::GraphDoc,
     path: &std::path::Path,
 ) -> CliResult<()> {
-    let check = match api
-        .check_plugins(GraphSource::Graph {
-            graph: graph.clone(),
-        })
-        .await
-    {
+    let check = match api.check_plugins(GraphSource::graph(graph.clone())).await {
         Ok(c) => c,
         // An engine that cannot check (an older app): run as before.
         Err(_) => return Ok(()),

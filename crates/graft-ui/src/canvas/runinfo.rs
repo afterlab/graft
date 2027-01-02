@@ -29,6 +29,8 @@ pub fn atlas_counts() -> (u64, u64) {
 #[derive(Clone, Debug, Default)]
 pub struct NodeRun {
     pub state: Option<NodeRunState>,
+    /// What the run held it for ("It saves files"): it was skipped on purpose.
+    pub held: Option<SharedString>,
     /// Times the node executed (a finished run) and times it was served from the cache.
     pub runs: u32,
     pub cache_hits: u32,
@@ -280,6 +282,10 @@ impl RunLog {
         let preview = self.previews.get(path).cloned();
         let state = state?;
         let waiting = state == NodeRunState::Skipped && self.files.get(path).is_some_and(|f| crate::pick::candidates(&f.records) > 0);
+        let held = match (own, calls) {
+            (None, true) => self.holds_inside(path),
+            _ => self.nodes.get(path).is_some_and(|n| n.held.is_some()),
+        };
         let (phase, frac, tag) = match state {
             NodeRunState::Queued => (ActivityPhase::Queued, None, "queued".into()),
             NodeRunState::Cached => (ActivityPhase::Cached, None, "cached".into()),
@@ -291,6 +297,7 @@ impl RunLog {
             NodeRunState::Done { ms } => (ActivityPhase::Done, None, duration_text(ms).into()),
             NodeRunState::Failed { .. } => (ActivityPhase::Failed, None, "failed".into()),
             NodeRunState::Skipped if waiting => (ActivityPhase::Skipped, None, "pick one".into()),
+            NodeRunState::Skipped if held => (ActivityPhase::Skipped, None, "held".into()),
             NodeRunState::Skipped => (ActivityPhase::Skipped, None, "not run".into()),
             NodeRunState::Cancelled => (ActivityPhase::Cancelled, None, "cancelled".into()),
         };
@@ -324,6 +331,11 @@ impl RunLog {
         best.map(|(_, s)| if matches!(s, NodeRunState::Done { .. }) { NodeRunState::Done { ms: spent } } else { s })
     }
 
+    fn holds_inside(&self, group: &str) -> bool {
+        let prefix = format!("{group}/");
+        self.nodes.iter().any(|(path, run)| run.held.is_some() && path.starts_with(&prefix))
+    }
+
     #[cfg(test)]
     pub fn apply(&mut self, event: &RunEvent) {
         self.take(event, None);
@@ -339,6 +351,10 @@ impl RunLog {
                 if !told.iter().any(|m| m.as_ref() == message) {
                     told.push(message.clone().into());
                 }
+            }
+            RunEvent::NodeHeld { held, .. } => {
+                let run = self.nodes.entry(held.node.clone()).or_default();
+                run.held = Some(held.why.clone().into());
             }
             RunEvent::NodeState { node, state, .. } => {
                 if matches!(state, NodeRunState::Running { .. } | NodeRunState::Cached) {
@@ -359,6 +375,9 @@ impl RunLog {
                     _ => {}
                 }
                 run.state = Some(state.clone());
+                if *state != NodeRunState::Skipped {
+                    run.held = None;
+                }
                 match state {
                     NodeRunState::Running { .. } => self.active = Some(node.clone()),
                     NodeRunState::Failed { message } => {
@@ -407,7 +426,9 @@ impl RunLog {
                     }
                 // A cancelled or failed run leaves nodes that never finished: they stop looking busy.
                 // A node still waiting when the run succeeded was not needed: its result came from the cache.
-                let succeeded = *status == graft_engine::JobStatus::Succeeded;
+                // A run that holds something says itself what it skipped; the rest it was not asked for.
+                let held = self.nodes.values().any(|n| n.held.is_some());
+                let succeeded = *status == graft_engine::JobStatus::Succeeded && !held;
                 for run in self.nodes.values_mut() {
                     match run.state {
                         Some(NodeRunState::Queued) if succeeded => {
@@ -436,6 +457,7 @@ impl RunLog {
     fn new_run(&mut self) {
         for run in self.nodes.values_mut() {
             run.state = None;
+            run.held = None;
         }
         self.release_images();
         self.failures.clear();
@@ -485,6 +507,31 @@ mod tests {
         tell("g/d", NodeRunState::Cached);
         tell("other", NodeRunState::Done { ms: 70_000 });
         assert_eq!(log.visual("g", true).unwrap().tag.as_ref(), "13.0 s");
+    }
+
+    #[test]
+    fn a_held_node_says_so_until_the_next_run() {
+        let mut log = RunLog::default();
+        let job = JobId("j".into());
+        let held = |node: &str| {
+            let held = graft_graph::HeldNode { node: node.into(), held: graft_graph::HeldFor::Files, why: "It saves files".into() };
+            [RunEvent::NodeHeld { job: job.clone(), held }, RunEvent::NodeState { job: job.clone(), node: node.into(), state: NodeRunState::Skipped }]
+        };
+        let skipped = RunEvent::NodeState { job: job.clone(), node: "after".into(), state: NodeRunState::Skipped };
+        for event in held("save").iter().chain(&held("group/save")).chain([&skipped]) {
+            log.apply(event);
+        }
+        let tag = |log: &RunLog, path: &str, calls| log.visual(path, calls).map(|v| v.tag.to_string());
+        assert_eq!(tag(&log, "save", false).as_deref(), Some("held"));
+        assert_eq!(tag(&log, "group", true).as_deref(), Some("held"));
+        assert_eq!(tag(&log, "after", false).as_deref(), Some("not run"), "it only needed the held one");
+        assert_eq!(log.get_any(&["save".into()]).unwrap().held.as_deref(), Some("It saves files"));
+        log.queue(["other".to_owned()]);
+        log.apply(&RunEvent::JobFinished { job: job.clone(), status: graft_engine::JobStatus::Succeeded, outputs: Vec::new(), error: None });
+        assert_eq!(tag(&log, "other", false), None, "no result of it was there");
+        log.apply(&RunEvent::JobStarted { job: job.clone() });
+        log.apply(&RunEvent::NodeState { job: job.clone(), node: "save".into(), state: NodeRunState::Skipped });
+        assert_eq!(tag(&log, "save", false).as_deref(), Some("not run"));
     }
 
     #[test]

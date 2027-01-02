@@ -2,7 +2,7 @@
 
 // By name: gpui's own `test` attribute comes with a glob import.
 use gpui_kit::{
-    AppContext as _, Bounds, Context, Entity, Focusable as _, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
+    AppContext as _, Bounds, Context, Entity, Focusable as _, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
     ParentElement as _, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
 use graft_core::{EngineEvent, OutputMark};
@@ -13,7 +13,7 @@ use super::{OutputsPanel, ViewMode, folders};
 use crate::bridge::EngineBridge;
 use crate::viewer::item::{self, Thumb};
 use crate::viewer::options::ViewerOptions;
-use crate::{opener, popup, snack};
+use crate::{dialog, opener, popup, snack};
 
 struct Dir(PathBuf);
 
@@ -50,19 +50,56 @@ impl Drop for Dir {
 
 type Feed = async_channel::Sender<EngineEvent>;
 
+/// The question on screen: its title and what it says.
+fn asked(cx: &mut VisualTestContext) -> Option<(String, Vec<String>)> {
+    cx.update(|window, cx| dialog::asked(window, cx))
+}
+
+/// A key on the question; a button is pressed when the key comes up.
+fn answer(key: &'static str, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(key);
+    cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse(key).unwrap() });
+    settle(cx);
+}
+
+/// An output that goes while it is asked about takes its question along; of several, the others are still asked about.
+#[gpui_kit::test]
+fn the_question_follows_the_outputs_it_is_about(cx: &mut TestAppContext) {
+    let dir = Dir::new("gone").pictures(&["a.png", "b.png", "c.png"]);
+    let (panel, _feed, cx) = open(&dir.0, cx);
+    cx.simulate_keystrokes("ctrl-a delete");
+    settle(cx);
+    assert_eq!(asked(cx).unwrap().0, "Delete 3 outputs?");
+    let forget = |name: &str, cx: &mut VisualTestContext| {
+        let id = id_of(&panel, name, cx);
+        panel.update(cx, |p, cx| p.delete(vec![id], cx));
+        settle(cx);
+    };
+    forget("a.png", cx);
+    assert_eq!(asked(cx).unwrap().0, "Delete 2 outputs?");
+    forget("b.png", cx);
+    assert_eq!(asked(cx).unwrap().0, "Delete c.png?");
+    forget("c.png", cx);
+    assert!(asked(cx).is_none(), "nothing is left to ask about");
+}
+
 /// The panel in a window that gives way to its full view, as the shell's does.
 struct Stage(Entity<OutputsPanel>);
 
 impl Render for Stage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let full = self.0.read(cx).full();
         let panel = if full.is_none() { Some(self.0.clone()) } else { None };
-        div().size_full().children(full).children(panel)
+        div().relative().size_full().children(full).children(panel).children(dialog::layer(window, cx))
     }
 }
 
 /// The panel over `dir` in a window, its files listed.
 fn open(dir: &Path, cx: &mut TestAppContext) -> (Entity<OutputsPanel>, Feed, &'static mut VisualTestContext) {
+    open_with(None, dir, cx)
+}
+
+fn open_with(engine: Option<std::sync::Arc<graft_core::LocalEngine>>, dir: &Path, cx: &mut TestAppContext) -> (Entity<OutputsPanel>, Feed, &'static mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::apply(cx);
@@ -72,7 +109,7 @@ fn open(dir: &Path, cx: &mut TestAppContext) -> (Entity<OutputsPanel>, Feed, &'s
     let (feed, events) = async_channel::unbounded();
     let outputs = dir.to_path_buf();
     let (window, cx) = cx.add_window_view(|_, cx| {
-        let bridge = cx.new(|cx| EngineBridge::new(None, Some(events), cx));
+        let bridge = cx.new(|cx| EngineBridge::new(engine, Some(events), cx));
         Stage(cx.new(|cx| OutputsPanel::with(ViewerOptions { outputs_dir: Some(outputs), ..Default::default() }, bridge, cx)))
     });
     let panel = window.read_with(cx, |w, _| w.0.clone());
@@ -221,23 +258,31 @@ fn a_mask_stays_until_it_is_saved_or_cleared(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_deleted_output_comes_back_and_the_question_is_about_the_one_shown(cx: &mut TestAppContext) {
+fn a_deleted_output_comes_back_and_the_question_names_it(cx: &mut TestAppContext) {
     let dir = Dir::new("delete").pictures(&["a.png", "b.png", "c.png"]);
     std::fs::write(item::sidecar_of(&dir.0.join("b.png")), b"{}").unwrap();
     let (panel, _feed, cx) = open(&dir.0, cx);
-    cx.simulate_keystrokes("delete");
-    panel.read_with(cx, |p, _| assert_eq!(p.confirm_delete, p.a));
+    cx.simulate_keystrokes("right delete");
+    settle(cx);
+    let (title, text) = asked(cx).expect("a question");
+    assert_eq!(title, "Delete b.png?");
+    assert!(text[0].starts_with("It goes to the trash with the files saved with it."), "its details file: {text:?}");
+    let (ask, window) = (place("ask".into(), cx), cx.update(|window, _| window.viewport_size()));
+    assert!((ask.center().x - window.width / 2.0).abs() < px(1.0) && (ask.center().y - window.height / 2.0).abs() < px(1.0), "{ask:?} in {window:?}");
+    let b = id_of(&panel, "b.png", cx);
+    let picture = place(format!("asked-output-{b}"), cx);
+    assert!(ask.contains(&picture.origin) && ask.contains(&picture.bottom_right()), "its picture is in it: {picture:?}");
     cx.simulate_keystrokes("right");
     settle(cx);
-    assert_eq!(selected(&panel, cx).as_deref(), Some("b.png"));
-    panel.read_with(cx, |p, _| assert_eq!(p.confirm_delete, None, "another output: the question goes"));
+    assert_eq!(selected(&panel, cx).as_deref(), Some("b.png"), "keys stay in the question");
 
-    cx.simulate_keystrokes("delete escape");
-    panel.read_with(cx, |p, _| assert_eq!(p.confirm_delete, None));
+    answer("escape", cx);
+    assert!(asked(cx).is_none());
     assert_eq!(names(&panel, cx).len(), 3);
 
-    cx.simulate_keystrokes("delete enter");
+    cx.simulate_keystrokes("delete");
     settle(cx);
+    answer("enter", cx);
     assert_eq!(names(&panel, cx), ["a.png", "c.png"]);
     assert!(!dir.0.join("b.png").exists() && !item::sidecar_of(&dir.0.join("b.png")).exists());
     let (text, buttons) = cx.update(|_, cx| snack::shown(cx)).unwrap();
@@ -248,11 +293,23 @@ fn a_deleted_output_comes_back_and_the_question_is_about_the_one_shown(cx: &mut 
     assert_eq!(selected(&panel, cx).as_deref(), Some("b.png"));
     assert!(item::sidecar_of(&dir.0.join("b.png")).exists());
 
-    cx.simulate_keystrokes("delete enter");
+    cx.simulate_keystrokes("delete");
     settle(cx);
+    answer("enter", cx);
+    assert_eq!(names(&panel, cx).len(), 2);
     cx.simulate_keystrokes("ctrl-z");
     settle(cx);
     assert_eq!(names(&panel, cx).len(), 3, "Ctrl+Z too");
+
+    // One that nothing lies beside: the question speaks of no other files.
+    let c = id_of(&panel, "c.png", cx);
+    panel.update(cx, |p, cx| p.select_a(c, cx));
+    settle(cx);
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    let (title, text) = asked(cx).expect("a question");
+    assert!(title == "Delete c.png?" && text[0].starts_with("It goes to the trash. "), "{text:?}");
+    answer("escape", cx);
 }
 
 #[gpui_kit::test]
@@ -303,7 +360,8 @@ fn the_menu_of_a_thumbnail_has_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(selected(&panel, cx).as_deref(), Some("a.png"));
     assert!(cx.update(|window, cx| popup::press("Delete…", window, cx)));
     settle(cx);
-    assert_eq!(selected(&panel, cx).as_deref(), Some("b.png"), "the question is under its picture");
+    assert_eq!(asked(cx).unwrap().0, "Delete b.png?");
+    assert_eq!(selected(&panel, cx).as_deref(), Some("a.png"), "what is on screen stays");
 }
 
 #[gpui_kit::test]
@@ -405,8 +463,9 @@ fn a_night_of_pictures_is_reviewed_with_the_keyboard(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!((names(&panel, cx).len(), mark_of(&panel, "1.png", cx)), (8, Some(Reject)), "no key but Enter answers it");
     clicks(clear, 1, cx);
-    cx.simulate_keystrokes("enter");
     settle(cx);
+    assert_eq!(asked(cx).unwrap().0, "Delete 2 outputs?");
+    answer("enter", cx);
     assert_eq!(names(&panel, cx), ["0.png", "3.png", "4.png", "5.png", "6.png", "7.png"]);
     assert!(!dir.0.join("1.png").exists() && !dir.0.join("2.png").exists());
     assert_eq!(cx.update(|_, cx| snack::shown(cx)).unwrap().0, "Moved 2 outputs to the trash.");
@@ -484,9 +543,10 @@ fn several_are_chosen_as_in_a_file_manager(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
     assert!(cx.update(|window, cx| popup::press("Delete 5…", window, cx)));
     settle(cx);
-    assert!(cx.debug_bounds("delete-question").is_some());
-    cx.simulate_keystrokes("escape");
-    settle(cx);
+    let (title, text) = asked(cx).expect("a question");
+    assert_eq!(title, "Delete 5 outputs?");
+    assert!(text[0].starts_with("They go to the trash"), "{text:?}");
+    answer("escape", cx);
     assert_eq!((names(&panel, cx).len(), chosen(&panel, cx).len()), (5, 5), "no is no");
 }
 
@@ -499,7 +559,9 @@ fn of_two_compared_the_question_says_which(cx: &mut TestAppContext) {
     ctrl_click(b, cx);
     cx.simulate_keystrokes("delete");
     settle(cx);
-    let both = place("delete-both".into(), cx).center();
+    let (title, text) = asked(cx).expect("a question");
+    assert_eq!((title.as_str(), text[1].as_str()), ("Delete a.png?", "You compare it with b.png."));
+    let both = place("ask-both".into(), cx).center();
     clicks(both, 1, cx);
     assert_eq!(names(&panel, cx), ["c.png"]);
     cx.simulate_keystrokes("ctrl-z");
@@ -679,7 +741,7 @@ fn the_outputs_of_every_project_are_listed_too() {
     graft_core::project::register(&ui, &project.path).unwrap();
     std::fs::write(outputs.join("a.png"), b"x").unwrap();
     std::fs::write(shoot.join("outputs/b.png"), b"x").unwrap();
-    let mut names: Vec<_> = item::scan_dirs(&folders(Some(outputs), Some(&ui)))
+    let mut names: Vec<_> = item::scan_dirs(None, &folders(Some(outputs), Some(&ui)))
         .iter()
         .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
@@ -700,8 +762,104 @@ fn a_save_nodes_own_folder_lists_what_graft_wrote_there() {
     for path in [&saved, &item::sidecar_of(&saved), &mine, &outputs.join("a.png")] {
         std::fs::write(path, b"x").unwrap();
     }
-    let mut found = item::scan_dirs(&folders(Some(outputs.clone()), Some(&ui)));
+    let mut found = item::scan_dirs(None, &folders(Some(outputs.clone()), Some(&ui)));
     found.sort();
     assert_eq!(found, [outputs.join("a.png"), saved]);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// What a run of this version leaves: the files, and Graft's own record of them.
+fn saved_run(engine: &graft_core::LocalEngine, job: &str, files: &[&PathBuf]) {
+    let hashes: Vec<String> = files.iter().map(|f| graft_types::fs_util::sha256_file(f, None).unwrap()).collect();
+    let text = serde_json::json!({
+        "format": "graft.manifest", "version": 1, "job": job, "created": "", "app": {"version": "", "os": ""},
+        "graph": {"format": "graft.graph", "version": 1, "id": "g", "nodes": {"n_1": {"type": "graft.core@1.0/EncodePrompt", "inputs": {"text": {"value": format!("the prompt of {job}")}}}}},
+        "seeds": {"n_1": 7}, "models": [], "plugins": [], "workers": [], "outputs": [], "timings": {"total_ms": 1, "nodes": {}}, "cache": {"hits": 0, "misses": 0}
+    });
+    let kept: Vec<_> = files.iter().zip(&hashes).map(|(path, sha256)| graft_engine::records::Kept { path, sha256 }).collect();
+    engine.records().keep(job, &text.to_string(), &kept).unwrap();
+}
+
+fn engine_in(dir: &Path) -> std::sync::Arc<graft_core::LocalEngine> {
+    let config = graft_core::Config { data_dir: dir.join("data"), outputs_dir: dir.join("out"), ..graft_core::Config::defaults() };
+    graft_core::LocalEngine::start(config, true).unwrap()
+}
+
+fn job_of(panel: &Entity<OutputsPanel>, name: &str, cx: &mut VisualTestContext) -> Option<String> {
+    let id = id_of(panel, name, cx);
+    panel.update(cx, |p, cx| p.select_a(id, cx));
+    settle(cx);
+    panel.read_with(cx, |p, _| {
+        let item = p.item(id).unwrap();
+        assert!(item.is_read());
+        item.manifest().map(|m| m.job.clone())
+    })
+}
+
+/// The details of an output without a file beside it: shown, and taken along when it is moved, brought back, thrown away and
+/// brought back again.
+#[gpui_kit::test]
+fn an_output_keeps_its_details_without_a_file_beside_it(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (dir, there) = (Dir::new("records"), Dir::new("records-to"));
+    let engine = engine_in(&dir.0);
+    let out = Dir(dir.0.join("out"));
+    let (film, text) = (out.0.join("film.mp4"), out.0.join("words.txt"));
+    std::fs::write(&film, "film").unwrap();
+    std::fs::write(&text, "words").unwrap();
+    std::fs::write(out.0.join("mine.wav"), "mine").unwrap();
+    saved_run(&engine, "j1", &[&film, &text]);
+    let (panel, _feed, cx) = open_with(Some(engine), &out.0, cx);
+    let mut listed = names(&panel, cx);
+    listed.sort();
+    assert_eq!(listed, ["film.mp4", "mine.wav", "words.txt"], "a text is listed because Graft saved it");
+    assert_eq!(job_of(&panel, "film.mp4", cx).as_deref(), Some("j1"));
+    assert_eq!(job_of(&panel, "words.txt", cx).as_deref(), Some("j1"));
+    assert_eq!(job_of(&panel, "mine.wav", cx), None);
+    let graph = panel.read_with(cx, |p, _| p.items.iter().find(|i| i.name == "film.mp4").unwrap().graph.clone());
+    assert!(graft_graph::GraphDoc::load(&graph.expect("Open Workflow needs it")).is_ok());
+    // The question does not speak of files that are not there.
+    panel.read_with(cx, |p, _| assert!(p.items.iter().all(|i| !i.company)));
+
+    let id = id_of(&panel, "film.mp4", cx);
+    panel.update(cx, |p, cx| p.send(vec![id], there.0.clone(), true, cx));
+    settle(cx);
+    assert!(there.0.join("film.mp4").is_file() && !film.exists());
+    let moved = item::read_details(panel.read_with(cx, |p, cx| p.records(cx)).as_deref(), &there.0.join("film.mp4"), "video/mp4");
+    assert!(matches!(moved.manifest, item::ManifestState::Loaded(_)));
+    cx.simulate_keystrokes("ctrl-z");
+    settle(cx);
+    assert_eq!(job_of(&panel, "film.mp4", cx).as_deref(), Some("j1"));
+    let id = id_of(&panel, "film.mp4", cx);
+    panel.update(cx, |p, cx| p.delete(vec![id], cx));
+    settle(cx);
+    assert!(!film.exists());
+    cx.simulate_keystrokes("ctrl-z");
+    settle(cx);
+    assert_eq!(job_of(&panel, "film.mp4", cx).as_deref(), Some("j1"));
+}
+
+/// The list hears of a clip while its run goes on, and the run's record is written at its end.
+#[gpui_kit::test]
+fn a_clip_has_its_details_once_its_run_is_done(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let dir = Dir::new("records-run");
+    let engine = engine_in(&dir.0);
+    let out = Dir(dir.0.join("out"));
+    let (panel, feed, cx) = open_with(Some(engine.clone()), &out.0, cx);
+    let film = out.0.join("film.mp4");
+    std::fs::write(&film, "film").unwrap();
+    let record: OutputRecord = serde_json::from_value(serde_json::json!({
+        "job": "j1", "node": "n_1", "port": "video", "index": 0, "kind": "saved", "path": film, "mime": "video/mp4",
+        "bytes": 4, "width": null, "height": null, "duration_ms": null, "manifest": ""
+    }))
+    .unwrap();
+    let run = RunEvent::NodeOutputs { job: JobId("j1".into()), node: "n_1".into(), outputs: vec![record.clone()] };
+    feed.send_blocking(EngineEvent::Run { run }).unwrap();
+    settle(cx);
+    saved_run(&engine, "j1", &[&film]);
+    let run = RunEvent::JobFinished { job: JobId("j1".into()), status: JobStatus::Succeeded, outputs: vec![record], error: None };
+    feed.send_blocking(EngineEvent::Run { run }).unwrap();
+    settle(cx);
+    assert_eq!(job_of(&panel, "film.mp4", cx).as_deref(), Some("j1"));
 }

@@ -73,6 +73,9 @@ pub struct SetupPlan {
     /// Things the user should read before setting up (shown above the button, not in Details).
     #[serde(default)]
     pub warnings: Vec<String>,
+    /// Which PyTorch build this computer gets, and why (one line; nothing for the CPU build, which is a warning).
+    #[serde(default)]
+    pub build: Option<String>,
     /// No ffmpeg was found: the setup offers one. Not part of `is_ready` (ffmpeg is optional).
     #[serde(default)]
     pub ffmpeg: Option<super::ffmpeg::FfmpegOffer>,
@@ -351,6 +354,7 @@ impl EnvManager {
         let mut plugins: Vec<String> = Vec::new();
         // Why the CPU build was chosen where a CUDA one was wanted, once, for Details.
         let mut no_cuda: Option<String> = None;
+        let mut build: Option<String> = None;
         // uv's cache downloads a wheel once for every environment that installs it.
         let mut downloading: std::collections::BTreeSet<(String, String)> =
             std::collections::BTreeSet::new();
@@ -374,11 +378,8 @@ impl EnvManager {
                 notes.extend(why);
                 no_cuda = Some(plain);
             }
-            if let Some(note) = project::arch_note(&env.torch_indexes, set.as_deref(), &machine)
-                && !notes.contains(&note)
-            {
-                notes.push(note);
-            }
+            build =
+                build.or_else(|| project::build_line(&env.torch_indexes, set.as_deref(), &machine));
             cuda |= env_cuda;
             wants_gpu |= env_wants_gpu;
             let installed = sizes::installed(&env.dir, &env.python_version, &py_dir);
@@ -410,10 +411,13 @@ impl EnvManager {
                         p.url = None;
                     }
                     if p.name == "torch" {
-                        torch_title = format!(
-                            "PyTorch {}",
-                            p.version.split('+').next().unwrap_or(&p.version)
-                        );
+                        let version = match &set {
+                            Some(set) if p.torch_index => {
+                                project::release_in(set, &p.name, &p.version)
+                            }
+                            _ => p.version.clone(),
+                        };
+                        torch_title = format!("PyTorch {version}");
                         if let Some(s) = &set {
                             torch_title.push_str(&format!(" ({} build, {s})", torch_set_label(s)));
                         }
@@ -527,6 +531,7 @@ impl EnvManager {
             disk_path: self.data_dir.clone(),
             notes,
             warnings,
+            build,
             ..Default::default()
         }
     }

@@ -161,6 +161,7 @@ impl Pages {
             preview: false,
             activity: TabActivity::Idle,
             doc: None,
+            template: false,
         })
     }
 }

@@ -1,7 +1,7 @@
 //! The starter graphs shipped with the app as the start screen, the Templates panel and the recipes show them, and
 //! the names workflows go by.
 
-use graft_core::templates::Template as Shipped;
+use graft_core::templates::{Template as Shipped, TemplateModel};
 pub use graft_core::templates::examples_dir;
 use graft_graph::GraphDoc;
 use graft_registry::ModelEntry;
@@ -32,19 +32,25 @@ pub fn templates() -> Vec<Template> {
     graft_core::templates::templates().into_iter().map(Template::new).collect()
 }
 
+/// The models of a template in words, each once: "SDXL checkpoint".
+pub(crate) fn needs_of(models: &[TemplateModel]) -> Vec<String> {
+    let mut needs: Vec<String> = Vec::new();
+    for model in models {
+        let kind = crate::display::words(&model.kind);
+        let label = match &model.arch {
+            Some(a) => format!("{} {kind}", crate::models::arch_label(a)),
+            None => kind,
+        };
+        if !needs.contains(&label) {
+            needs.push(label);
+        }
+    }
+    needs
+}
+
 impl Template {
     fn new(shipped: Shipped) -> Self {
-        let mut needs: Vec<String> = Vec::new();
-        for model in &shipped.models {
-            let kind = crate::display::words(&model.kind);
-            let label = match &model.arch {
-                Some(a) => format!("{} {kind}", crate::models::arch_label(a)),
-                None => kind,
-            };
-            if !needs.contains(&label) {
-                needs.push(label);
-            }
-        }
+        let needs = needs_of(&shipped.models);
         Self { shipped, needs }
     }
 

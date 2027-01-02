@@ -114,7 +114,7 @@ pub(super) fn request(
             .collect(),
     };
     Some(PrepareRequest {
-        source: GraphSource::Graph { graph },
+        source: GraphSource::graph(graph),
         origin: Origin::Ui,
         skip: Vec::new(),
         instead,

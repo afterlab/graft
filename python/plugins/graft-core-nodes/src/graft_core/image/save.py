@@ -272,6 +272,7 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
     comfy=g.comfy("PreviewImage", inputs={"images": "images"}, outputs=[], widgets=[]),
 )
 def preview_image(ctx: g.Context, *, images, alpha=None) -> dict:

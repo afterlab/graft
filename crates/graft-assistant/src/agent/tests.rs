@@ -34,7 +34,7 @@ async fn open(engine: &Arc<LocalEngine>, title: &str) -> DocId {
         .unwrap()
 }
 
-async fn app_within(name: &str, steps: Vec<Step>, limits: Limits) -> App {
+pub(super) async fn app_within(name: &str, steps: Vec<Step>, limits: Limits) -> App {
     app_of(name, steps, limits, |_| ()).await
 }
 
@@ -57,6 +57,8 @@ async fn app_of(name: &str, steps: Vec<Step>, limits: Limits, packs: impl FnOnce
         network_file: Some(dir.join("network.toml")),
         data_dir: dir.join("data"),
         outputs_dir: dir.join("outputs"),
+        // Never the folder of whoever runs the tests.
+        workflows_dir: Some(dir.join("workflows")),
         ..defaults
     };
     // Not headless: questions wait for an answer, as in the window.
@@ -71,13 +73,27 @@ async fn app_of(name: &str, steps: Vec<Step>, limits: Limits, packs: impl FnOnce
     }
 }
 
-async fn app(name: &str, steps: Vec<Step>) -> App {
+pub(super) async fn app(name: &str, steps: Vec<Step>) -> App {
     app_within(name, steps, Limits::default()).await
 }
 
 impl App {
     pub fn talk(&self) -> Talk {
         self.assistant.talk(&self.doc).unwrap()
+    }
+
+    /// With another one in its place.
+    pub fn use_assistant(&mut self, assistant: Assistant) {
+        self.assistant = assistant;
+    }
+
+    pub fn assistant(&self) -> &Assistant {
+        &self.assistant
+    }
+
+    /// The app's own folder, with `data` in it.
+    pub fn folder(&self) -> &Path {
+        &self.dir
     }
 
     async fn nodes(&self, doc: &DocId) -> Vec<String> {
@@ -97,7 +113,16 @@ async fn nothing_stays_of_an_assistant_that_is_gone() {
     drop((other, talk));
     assert!(clone.talk(&app.doc).is_some(), "one handle is left");
     drop(clone);
-    assert_eq!(Arc::strong_count(&app.engine), before);
+    // Its own threads let go of the engine a moment later.
+    let began = Instant::now();
+    while Arc::strong_count(&app.engine) != before {
+        assert!(
+            began.elapsed().as_secs() < 20,
+            "{} handles, {before} before it",
+            Arc::strong_count(&app.engine)
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 }
 
 /// Waits for a state; fails after 20 s.
@@ -639,6 +664,32 @@ async fn the_chat_goes_with_a_template_it_opens() {
     assert!(!app.nodes(&s.doc).await.contains(&"extra".to_owned()));
 }
 
+/// Words find the user's own templates too: the answer says whose they are and nothing of where they lie.
+#[tokio::test(flavor = "multi_thread")]
+async fn words_find_a_template_of_the_users_own() {
+    use graft_core::{templates::own, trash_bin::Bin};
+    let steps = vec![
+        Step::call("open_template", json!({"name": "winter fair"})),
+        Step::call("open_template", json!({"name": "yours/Kiosk signs"})),
+        Step::say("Here it is."),
+    ];
+    let app = app("own-template", steps).await;
+    let folder = app.engine.templates_folder().unwrap();
+    let mut graph = graft_core::graph::GraphDoc::new("x");
+    graph.meta.description = "for the winter fair".into();
+    let bin = Bin::Folder(folder.join("trash"));
+    own::save(&folder, "Kiosk signs", &graph, None, false, &bin).unwrap();
+    let s = ask(&app.talk(), "Open my template for the fair").await;
+    let calls = tools(&s);
+    let found = &calls[0].result;
+    assert!(
+        found.contains("yours/Kiosk signs (the user's own)") && !found.contains(".graft"),
+        "{found}"
+    );
+    assert_eq!(calls[1].state, ToolState::Done, "{}", calls[1].result);
+    assert_ne!(s.doc, app.doc);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failure_says_what_helps_and_try_again_goes_on() {
     let fails = |fails| Step {
@@ -787,6 +838,7 @@ async fn a_message_written_meanwhile_is_sent_after_the_answer() {
     let steps = vec![
         slow(Step::say("one two three")),
         Step::say("second"),
+        Step::say("third"),
         long,
         Step::say("edited"),
     ];
@@ -795,11 +847,11 @@ async fn a_message_written_meanwhile_is_sent_after_the_answer() {
     talk.send("a".into());
     talk.send("b".into());
     talk.send("c".into());
-    let both = |s: &Snapshot| s.state == State::Idle && s.chat.turns().count() == 2;
-    let s = until(&talk, "both", both).await;
+    let all = |s: &Snapshot| s.state == State::Idle && s.chat.turns().count() == 3;
+    let s = until(&talk, "all", all).await;
     assert_eq!(
         (last(&s).draft.text.as_str(), text(&s).as_str()),
-        ("c", "second")
+        ("c", "third")
     );
     // After Stop it stays where the user can take it back.
     talk.send("d".into());
@@ -807,11 +859,8 @@ async fn a_message_written_meanwhile_is_sent_after_the_answer() {
     talk.send("e".into());
     talk.stop();
     let s = ended(&talk).await;
-    assert_eq!(
-        (s.next, s.chat.turns().count()),
-        (Some(Draft::from("e")), 3)
-    );
-    assert_eq!(talk.take_next(), Some(Draft::from("e")));
+    assert_eq!((s.chat.waiting.len(), s.chat.turns().count()), (1, 4));
+    assert_eq!(talk.take_waiting(), [Draft::from("e")]);
     // From an earlier message on, anew.
     let second = s.chat.turns().nth(1).unwrap().id.clone();
     assert!(talk.edit(&second, "other".into()));

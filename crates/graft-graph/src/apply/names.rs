@@ -117,6 +117,20 @@ pub(super) fn complete(w: &Work, op: &mut EditOp) {
                 }
             }
         }
+        E::ChangeSockets {
+            id,
+            add_inputs,
+            add_outputs,
+            ..
+        } => {
+            let scope = Scope::Subgraph(id.clone());
+            for new in add_inputs {
+                input(w, &scope, &mut new.to);
+            }
+            for new in add_outputs {
+                source(w, &scope, &mut new.from);
+            }
+        }
         E::ExposeInput { input: field } => {
             for bind in &mut field.bind {
                 input(w, &Scope::Root, bind);

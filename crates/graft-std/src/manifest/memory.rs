@@ -88,5 +88,6 @@ pub(super) fn nodes() -> Vec<Value> {
     unload["type_params"] = json!(["T", "M", "C", "V", "O"].map(type_param));
     // Always part of the run, also when nothing reads its trigger.
     unload["output_node"] = json!(true);
+    unload["writes"] = json!("session");
     vec![free, unload]
 }

@@ -1,6 +1,8 @@
 //! How each row of the transcript looks: the message of the user in a quiet bubble, answers as plain text, work as one
 //! muted line. Rows keep their height while text streams and while the pointer passes over them.
 
+use crate::tip::Tooltip;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::bubble::{Bubble, BubbleContent, BubbleVariant};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::collapsible::Collapsible;
@@ -10,11 +12,10 @@ use gpui_kit::component::marker::{
 use gpui_kit::component::message::MessageAlignment;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
-use gpui_kit::component::{Sizable as _, tooltip::Tooltip};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;
-use graft_assistant::chats::{End, Entry, Part, ToolState, ToolUse, Turn};
+use graft_assistant::chats::{Draft, End, Entry, Part, Said, SaidState, ToolState, ToolUse, Turn};
 use graft_graph::TurnEdits;
 use graft_tokens as tk;
 
@@ -311,6 +312,7 @@ impl AssistantPanel {
                 self.fold_line(row, Icon::Bolt, text, cx).into_any_element()
             }
             (Kind::Status, _) => self.status(&now.state),
+            (Kind::Message, Some(Part::Said(said))) => self.said(turn, said, cx),
             (Kind::Question, _) => slots::question(self, window, cx),
             (Kind::Answered, _) => {
                 let said = self
@@ -330,9 +332,27 @@ impl AssistantPanel {
     /// The user's message: pictures over a bubble on the right, Copy and Edit under it.
     fn message(&self, turn: &Turn, marked: bool, cx: &mut Context<Self>) -> AnyElement {
         let draft = &turn.draft;
-        let pieces = super::attach::pieces(draft);
         let lit = marked || self.hovers(&turn.id);
         let id = turn.id.clone();
+        self.bubble(draft, &turn.id, tk::ColorRole::Foreground, cx)
+            .child(bar(lit).when(lit, |b| {
+                b.child(self.copy(turn.id.clone(), "Copy", draft.text.clone(), cx))
+                    .when(!self.running(), |b| {
+                        b.child(
+                            press(("edit-message", hash(&id)), Icon::Edit, "Edit").on_click(
+                                cx.listener(move |this, _, window, cx| {
+                                    this.edit_message(&id, window, cx)
+                                }),
+                            ),
+                        )
+                    })
+            }))
+            .into_any_element()
+    }
+
+    /// The pictures of a message over its words, at the right.
+    fn bubble(&self, draft: &Draft, of: &str, ink: tk::ColorRole, cx: &mut Context<Self>) -> Div {
+        let pieces = super::attach::pieces(draft);
         let text = (!draft.text.is_empty()).then(|| {
             Bubble::new()
                 .alignment(MessageAlignment::End)
@@ -342,7 +362,7 @@ impl AssistantPanel {
                     BubbleContent::new()
                         .type_role(tk::TypeRole::Read)
                         .bg(theme::color(tk::ColorRole::Field))
-                        .text_color(theme::color(tk::ColorRole::Foreground))
+                        .text_color(theme::color(ink))
                         .rounded(theme::px_radius(tk::Radius::Large))
                         .px(theme::px_space(tk::Space::M))
                         .py(theme::px_space(tk::Space::S))
@@ -356,22 +376,74 @@ impl AssistantPanel {
             .items_end()
             .gap(theme::px_space(tk::Space::Xxs))
             .when(!pieces.is_empty(), |m| {
-                let tiles = self.shown_pieces(pieces, &turn.id, cx).justify_end();
+                let tiles = self.shown_pieces(pieces, of, cx).justify_end();
                 m.child(tiles.pb(theme::px_space(tk::Space::Xs)))
             })
             .children(text)
-            .child(bar(lit).when(lit, |b| {
-                b.child(self.copy(turn.id.clone(), "Copy", draft.text.clone(), cx))
-                    .when(!self.running(), |b| {
+    }
+
+    /// What the user said while the answer went on, and whether it is read. Until somebody took it, it can be taken back.
+    fn said(&self, turn: &Turn, said: &Said, cx: &mut Context<Self>) -> AnyElement {
+        let read = said.is_read();
+        let asked = self.asking_request().is_some();
+        let (glyph, state) = match said.state {
+            SaidState::Read if said.stopped => (
+                Icon::Check,
+                format!("{} stopped to read this and went on", turn.model),
+            ),
+            SaidState::Read => (Icon::Check, "Read".to_owned()),
+            _ if asked => (Icon::Clock, "Waits for your answer".to_owned()),
+            _ => (Icon::Clock, "Waiting to be read".to_owned()),
+        };
+        let ink = match read {
+            true => tk::ColorRole::Foreground,
+            false => tk::ColorRole::Muted,
+        };
+        let waits = said.state == SaidState::Waiting && turn.end.is_none();
+        let name = |what: &str| ElementId::Name(format!("said-{what}-{}", said.id).into());
+        let (edit, keep, remove) = (said.id.clone(), said.id.clone(), said.id.clone());
+        self.bubble(&said.draft, &said.id, ink, cx)
+            .id(name("message"))
+            .role(Role::Group)
+            .aria_label(format!("Your message. {state}"))
+            .child(
+                div()
+                    .max_w_full()
+                    .min_h(theme::px_size(tk::Size::ChatAction))
+                    .flex()
+                    .flex_wrap()
+                    .justify_end()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .type_role(tk::TypeRole::UiSmall)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(icon(glyph, tk::Size::IconSmall, tk::ColorRole::Muted))
+                    .child(div().min_w_0().child(state))
+                    .when(waits, |b| {
+                        // Together beside the words, or together under them.
                         b.child(
-                            press(("edit-message", hash(&id)), Icon::Edit, "Edit").on_click(
-                                cx.listener(move |this, _, window, cx| {
-                                    this.edit_message(&id, window, cx)
-                                }),
-                            ),
+                            div()
+                                .flex_none()
+                                .flex()
+                                .child(press(name("edit"), Icon::Edit, "Edit").on_click(
+                                    cx.listener(move |this, _, window, cx| {
+                                        this.take_back(&edit, window, cx)
+                                    }),
+                                ))
+                                .child(
+                                    press(name("keep"), Icon::ToNewest, "Send after this answer")
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.keep_said(&keep, cx)
+                                        })),
+                                )
+                                .child(press(name("remove"), Icon::Close, "Remove").on_click(
+                                    cx.listener(move |this, _, window, cx| {
+                                        this.drop_message(&remove, window, cx)
+                                    }),
+                                )),
                         )
-                    })
-            }))
+                    }),
+            )
             .into_any_element()
     }
 
@@ -503,10 +575,11 @@ impl AssistantPanel {
         if open {
             whole = whole.content(self.details(tool, &lines::sent(tool, &names), &row.key, cx));
         }
-        if tool.name != "view_workflow" || tool.pictures.is_empty() {
+        let looks = matches!(tool.name.as_str(), "view_workflow" | "view_result");
+        if !looks || tool.pictures.is_empty() {
             return whole.into_any_element();
         }
-        // What it saw of the workflow.
+        // What it saw of the workflow or of results, as it saw it.
         let of = format!("{}-{}", row.key.turn, row.key.part);
         let pieces = super::attach::pieces_of(&tool.pictures);
         div()
@@ -581,7 +654,9 @@ impl AssistantPanel {
             TurnEdits::Older | TurnEdits::None => (None, false),
         };
         let button = |label| {
-            words(("undo-turn", hash(&id)), label).on_click(cx.listener(move |this, _, _, cx| {
+            let button = words(("undo-turn", hash(&id)), label);
+            let button = button.debug_selector(|| "undo-turn".into());
+            button.on_click(cx.listener(move |this, _, _, cx| {
                 let Some(talk) = &this.talk else { return };
                 let stays = match redo {
                     true => talk.redo(&id),
@@ -604,8 +679,9 @@ impl AssistantPanel {
             })
         });
         // After Undo it stays in its place, so that Redo is where Undo was.
-        let show = (there || redo).then(|| {
+        let show = (there || redo && !nodes.is_empty()).then(|| {
             let show = words(("show-turn", hash(&turn.id)), "Show");
+            let show = show.debug_selector(|| "show-turn".into());
             match there && !redo {
                 true => {
                     show.on_click(cx.listener(move |this, _, _, cx| this.show_nodes(&nodes, cx)))
@@ -777,8 +853,9 @@ impl AssistantPanel {
             div()
                 .w_full()
                 .flex()
+                .flex_wrap()
                 .items_start()
-                .gap(theme::px_space(tk::Space::S))
+                .gap_x(theme::px_space(tk::Space::S))
                 .child(
                     div()
                         .w(theme::px_size(tk::Size::ChatDetailLabel))
@@ -786,7 +863,7 @@ impl AssistantPanel {
                         .text_color(theme::color(tk::ColorRole::Muted))
                         .child(label.to_owned()),
                 )
-                .child(div().flex_1().min_w_0().child(text.to_owned()))
+                .child(super::cards::beside(text.to_owned()))
         };
         let mut answer: Vec<&str> = tool.result.trim().lines().collect();
         let cut = answer.len() > tk::chat::RESULT_LINES;

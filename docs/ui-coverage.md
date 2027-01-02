@@ -27,6 +27,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft env gc` | Preferences > Python and Media > Old environments > Remove…. |
 | `graft assets list`, `show`, `add`, `edit`, `delete`, `export`, `import` | Window > Assets: the search and the types at the left, a card's page, Add asset, Edit, Delete, Export… and Import…; Save as Asset… on a result. |
 | `graft storage status`, `clear` | Preferences > Storage: the sizes, their limits, the free space Graft leaves, and Clear…. A pause for disk space shows in the status bar, the Run widget and the Queue, there with a button to this page. |
+| `graft storage details-files` | Preferences > General > Save a details file beside each output. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |
 | `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…; `--assets` is the question which assets go along. |
 | `graft graph import` | File > Open… accepts workflow bundles (`.zip`), as does dropping one on the window. |

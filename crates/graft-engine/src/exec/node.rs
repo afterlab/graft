@@ -1,7 +1,7 @@
 //! One node of one instance: cache lookup (memory, then disk for `cache: disk` nodes) before its inputs
 //! are even read, then the effect checks (approval, ledger), execution, caching and output records.
 
-use super::{Fail, Instance, Outs, memory, pick, regions, remesh, rust, store, worker};
+use super::{BodyData, Fail, Instance, Outs, memory, pick, regions, remesh, rust, store, worker};
 use crate::{
     CacheMode,
     jobs::*,
@@ -14,6 +14,16 @@ use graft_types::*;
 use graft_workers::EnvId;
 use std::{collections::BTreeMap, sync::Arc, time::Instant};
 
+/// Whether a region has nodes in it that show or save something. Their results are told by themselves, each from its own
+/// place in the cache: the region's would leave a run without them.
+fn shows(body: &BodyData, n: &PlanNode) -> bool {
+    let ExecTarget::Region(r) = n.exec else {
+        return false;
+    };
+    let inner = |b: &Arc<BodyData>| (b.nodes.iter()).any(|n| outputs::records(n) || shows(b, n));
+    (body.regions.get(r)).is_some_and(|r| inner(&r.body) || r.otherwise.as_ref().is_some_and(inner))
+}
+
 pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail> {
     let job = inst.job.clone();
     let n = &inst.body.nodes[i];
@@ -21,25 +31,30 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
     if job.state.cancel.is_set() {
         return Err(Fail::Cancelled);
     }
+    if let Some((held, what)) = job.holding.of(n) {
+        return Err(hold(&inst, n, &path, held, what).await);
+    }
     let key = inst.key_of(n);
     if let Some(k) = &key
         && job.cache == CacheMode::Use
+        && !shows(&inst.body, n)
         && let Some(hit) = store::lookup(&job, k, n.spec.cache == CachePolicy::Disk, &path)
     {
-        job.count(true);
+        job.count(Some(&path));
         job.set_node(&path, NodeRunState::Cached);
         let warned = crate::lock(&job.rt.warned).get(k).cloned();
         for message in warned.into_iter().flatten() {
             job.warn(&path, message);
         }
         if outputs::records(n) && !memory::is_memory(n) {
+            inst.wait_turn().await;
             outputs::record(&job, n, &path, &hit, false, inst.element());
         }
         memory::after_use(&inst, i, &hit);
         return Ok(hit);
     }
     if key.is_some() {
-        job.count(false);
+        job.count(None);
     }
     let t0 = Instant::now();
     match execute(&inst, i, n, &path, key.is_none()).await {
@@ -55,6 +70,7 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
             let outs = Arc::new(outs);
             if let Some(k) = key
                 && job.cache != CacheMode::Off
+                && job.holding.is_none()
             {
                 store::save(&job, k, n, outs.clone(), &path);
             }
@@ -75,9 +91,45 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
                 Fail::Error {
                     node: Some(origin), ..
                 } if *origin != path => job.set_node(&path, NodeRunState::Skipped),
+                Fail::Held { node } => {
+                    let why = crate::holding::needs(node);
+                    let names = inst.names(n);
+                    names.iter().for_each(|name| job.not_run(name, why.clone()));
+                }
                 _ => job.fail(&path, &f),
             }
             Err(f)
+        }
+    }
+}
+
+/// A node the run holds: what it reads is made, as in every run, but it does not start, and nothing of it is looked up
+/// or kept. A node before it that fails is the run's failure.
+async fn hold(
+    inst: &Arc<Instance>,
+    n: &PlanNode,
+    path: &str,
+    held: graft_graph::HeldFor,
+    what: String,
+) -> Fail {
+    let job = &inst.job;
+    inst.prime(n);
+    let links = n.inputs.values().filter_map(|pi| match pi {
+        PlanInput::Link { node, .. } => Some(*node),
+        _ => None,
+    });
+    match inst.settle(links).await {
+        Ok(()) => {
+            job.held(job.holding.entry(path, held, what));
+            Fail::Held {
+                node: path.to_owned(),
+            }
+        }
+        Err(f) => {
+            if !matches!(f, Fail::Cancelled) {
+                job.set_node(path, NodeRunState::Skipped);
+            }
+            f
         }
     }
 }
@@ -97,7 +149,7 @@ fn saved_key(
         && n.spec.effect.is_none()
         && !n.spec.id.starts_with("Preview")
         && !memory::is_memory(n);
-    if !save || job.cache != CacheMode::Use {
+    if !save || job.cache != CacheMode::Use || !job.holding.is_none() {
         return None;
     }
     let dir = job.save_folder(n, inputs).ok()?;

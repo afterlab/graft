@@ -38,7 +38,8 @@ def mine(unit: str) -> bool:
 
 
 def setUpModule() -> None:
-    torch.set_num_threads(min(4, os.cpu_count() or 1))  # the audio VAEs need them; more only wait for each other
+    # The audio VAEs need them; more than 4 only wait for each other. Two shares side by side have half each (OMP_NUM_THREADS).
+    torch.set_num_threads(min(4, int(os.environ.get("OMP_NUM_THREADS") or os.cpu_count() or 1)))
     logging.getLogger("graft").setLevel(logging.ERROR)
     compute_in_full()  # only this process: the file has one of its own
     heap.steady()  # blocks of a MB and more go back to the system when freed (graft_core_dev/heap.py)
@@ -56,6 +57,8 @@ class EveryBlockWaits(unittest.TestCase):
     maxDiff = None
 
     def test_every_family_gives_the_whole_models_result(self):
+        import resource  # Windows has none, and this does not run there
+
         for name in streamed.harnesses():
             if not mine(name):
                 continue
@@ -64,7 +67,9 @@ class EveryBlockWaits(unittest.TestCase):
             with self.subTest(family=name):
                 self.assertEqual(streamed.problems(name, seen=seen), [])
                 self.assertTrue(seen, "nothing was streamed")
-            print(f"  {name}: {time.monotonic() - started:.0f} s", file=sys.stderr, flush=True)  # what a slow runner spends it on
+            # What a slow runner spends it on, and the most memory so far: two shares side by side have 16 GB.
+            most = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20)
+            print(f"  {name}: {time.monotonic() - started:.0f} s, {most:.1f} GB at most", file=sys.stderr, flush=True)
         if MINE is None:  # with shares, the job after them looks at what all of them ran
             for what in streamed.uncovered(streamed.RAN):
                 with self.subTest(loads=what):

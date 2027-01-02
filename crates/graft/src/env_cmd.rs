@@ -209,7 +209,7 @@ fn plan_json(plan: SetupPlan) -> EnvPlan {
             .collect(),
         disk_path: plan.disk_path,
         warnings: plan.warnings,
-        notes: plan.notes,
+        notes: plan.build.into_iter().chain(plan.notes).collect(),
     }
 }
 
@@ -278,6 +278,9 @@ fn print_plan(plan: &SetupPlan) {
             "Disk: free space on {} could not be read",
             plan.disk_path.display()
         ),
+    }
+    if let Some(build) = &plan.build {
+        eprintln!("{build}");
     }
     for warning in &plan.warnings {
         eprintln!("warning: {warning}");

@@ -31,11 +31,9 @@ pub(super) fn svg_to_png(ctx: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, Nod
         .ok_or_else(|| invalid("drawing an SVG needs a session folder".into()))?;
     std::fs::create_dir_all(dir)?;
     let sha = format!("{:x}", Sha256::digest(&png));
-    let stem = path.file_stem().map_or_else(
-        || "svg".to_owned(),
-        |n| n.to_string_lossy().chars().take(60).collect(),
-    );
-    let target = dir.join(format!("{stem}-{}.png", &sha[..16]));
+    // Not by the name of the file: it can be a file of an asset, whose name no program is told, and a picture is known to
+    // the tools by its path.
+    let target = dir.join(format!("drawing-{}.png", &sha[..16]));
     if !target.is_file() {
         graft_types::fs_util::write_atomic(&target, &png)?;
     }

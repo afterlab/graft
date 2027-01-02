@@ -15,11 +15,15 @@ use crate::assistant::panel::AssistantPanel;
 use crate::assistant::rows::Row;
 use crate::assistant::{attach, lines, transcript};
 use crate::icons::{Icon, icon};
-use crate::runs::JobRun;
+use crate::runs::{JobRun, Tally};
 use crate::theme::{self, StyledExt as _};
 use crate::widgets::progress_bar;
 
 type Cx<'a> = Context<'a, AssistantPanel>;
+
+/// Pictures a card shows, and texts: the rest is in Outputs.
+const PICTURES: usize = 12;
+const TEXTS: usize = 6;
 
 /// What kind of file a result is, for its tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,24 +72,33 @@ pub(in crate::assistant) fn run(
     cx: &mut Cx,
 ) -> AnyElement {
     let side = theme::px_size(tk::Size::ChatPicture);
-    let running = run.state == ToolState::Running;
+    // It may go on while the answer does something else.
+    let alone = panel.goes_on_alone(run, cx);
+    let running = run.state == ToolState::Running || alone;
+    // Of several runs the first ones have made something while the others go.
     let results = match run.state {
         ToolState::Done => panel.outputs.read(cx).results_of(&run.jobs),
+        _ if run.jobs.len() > 1 => panel.outputs.read(cx).results_of(&run.jobs),
         _ => Vec::new(),
     };
-    let (pictures, others): (Vec<_>, Vec<_>) = results
+    let (mut pictures, others): (Vec<_>, Vec<_>) = results
         .into_iter()
-        .partition(|(_, name, mime)| Kind::of(mime, name) == Kind::Picture);
-    let pictures: Vec<PathBuf> = pictures.into_iter().map(|(path, ..)| path).collect();
+        .partition(|(_, _, name, mime)| Kind::of(mime, name) == Kind::Picture);
+    let more = pictures.len().saturating_sub(PICTURES);
+    pictures.truncate(PICTURES);
+    let captions: Vec<String> = (pictures.iter())
+        .map(|(at, ..)| panel.given_to(run, *at, cx))
+        .map(Option::unwrap_or_default)
+        .collect();
+    let pictures: Vec<PathBuf> = pictures.into_iter().map(|(_, path, ..)| path).collect();
     // The run saved a picture, and Outputs has not listed it yet: for a moment. What it never lists leaves no empty
     // shape: of the preview of a text its first lines stand here.
-    let job = panel
-        .job_of(run, cx)
-        .filter(|_| run.state == ToolState::Done);
+    let done = run.state == ToolState::Done;
     let nothing = pictures.is_empty() && others.is_empty();
-    let coming = nothing
-        && lines::made_pictures(run)
-        && (job.as_ref()).is_some_and(|j| {
+    let coming = done
+        && nothing
+        && (lines::made_pictures(run) || lines::went_on(run) && !alone)
+        && panel.jobs_of(run, cx).any(|j| {
             let ended = j
                 .finished
                 .is_some_and(|at| at.elapsed() < tk::chat::RESULTS_WITHIN);
@@ -100,9 +113,17 @@ pub(in crate::assistant) fn run(
         })
         .detach();
     }
-    let text = job.filter(|_| nothing && !coming).and_then(|j| j.text);
+    let texts = match done && nothing && !coming {
+        true => panel.texts_of(run, cx),
+        false => Vec::new(),
+    };
+    // The line of runs that went on by themselves says only that they began.
+    let unmade = (lines::went_on(run) && !alone)
+        .then(|| unmade(panel.ends_of(run, cx)))
+        .flatten();
     // While the user is asked whether it may run, nothing runs.
-    let running = running && panel.asking_request().is_none();
+    let running = running && (alone || panel.asking_request().is_none());
+    let promised = running && nothing && panel.saves_pictures(run, cx);
     let live = running.then(|| live(panel, run, cx));
     div()
         .w_full()
@@ -111,17 +132,26 @@ pub(in crate::assistant) fn run(
         .gap(theme::px_space(tk::Space::Xs))
         .child(panel.tool_line(row, run, cx))
         .children(live.flatten())
-        .when(running || coming, |card| {
+        .when((promised || coming) && nothing, |card| {
             // Where the first picture will be.
             let empty = Skeleton::new().size(side);
-            card.child(empty.rounded(theme::px_radius(tk::Radius::Medium)))
+            let empty = empty.rounded(theme::px_radius(tk::Radius::Medium));
+            card.child(
+                div()
+                    .debug_selector(|| "picture-to-come".into())
+                    .child(empty),
+            )
         })
-        .children(text.filter(|t| !t.trim().is_empty()).map(text_result))
+        .children(texts.into_iter().map(|(of, text)| text_result(of, text)))
         .when(!pictures.is_empty(), |card| {
             let pieces = attach::pieces_of(&pictures);
             let of = format!("{}-{}", row.key.turn, row.key.part);
-            card.child(panel.shown_pieces(pieces, &of, cx))
+            card.child(panel.captioned_pieces(pieces, &captions, &of, cx))
         })
+        .when(more > 0, |card| {
+            card.child(note(format!("and {more} more in Outputs")))
+        })
+        .children(unmade.map(note))
         .when(!others.is_empty(), |card| {
             card.child(
                 div()
@@ -133,13 +163,31 @@ pub(in crate::assistant) fn run(
                         others
                             .into_iter()
                             .enumerate()
-                            .map(|(i, (path, name, mime))| {
+                            .map(|(i, (_, path, name, mime))| {
                                 tile(i, path, name, Kind::of(&mime, ""), cx)
                             }),
                     ),
             )
         })
         .into_any_element()
+}
+
+/// A line under the results.
+fn note(words: String) -> Div {
+    div()
+        .type_role(tk::TypeRole::UiSmall)
+        .text_color(theme::color(tk::ColorRole::Muted))
+        .child(words)
+}
+
+/// What became of runs that ended and made nothing: "5 stopped", "1 failed, 2 stopped".
+pub(in crate::assistant) fn unmade(ends: Tally) -> Option<String> {
+    let of = |n: u32, what: &str| (n > 0).then(|| format!("{n} {what}"));
+    let said: Vec<String> = [of(ends.failed, "failed"), of(ends.cancelled, "stopped")]
+        .into_iter()
+        .flatten()
+        .collect();
+    (!said.is_empty()).then(|| said.join(", "))
 }
 
 /// What the card says of a run while it goes.
@@ -165,10 +213,12 @@ pub(in crate::assistant) fn live_of(
         Some(now) => {
             let title = titled(&now.job, &now.node).unwrap_or(now.node.clone());
             let step = match now.total {
-                0 => now.activity.clone(),
+                // "step 0 of 1" and "running" say nothing, and take room from the name.
+                0 | 1 if now.activity.is_empty() => String::new(),
+                0 | 1 => crate::runs::running_words(0, 0, &now.activity),
                 total => format!("step {} of {total}", now.step),
             };
-            let fraction = (now.total > 0).then(|| now.step as f32 / now.total as f32);
+            let fraction = (now.total > 1).then(|| now.step as f32 / now.total as f32);
             (
                 title,
                 step,
@@ -189,19 +239,27 @@ pub(in crate::assistant) fn live_of(
     }
 }
 
-/// The run while it goes: node and step, a bar, the time, Stop.
+/// The run while it goes: node and step, a bar, the time, Stop. Of several runs how many are done, too.
 fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
     let job = panel.job_of(run, cx)?;
+    let several = run.jobs.len() > 1;
+    let together = several.then(|| panel.together(run, &job, cx));
     let graph = panel.graph.clone();
-    let now = live_of(&job, |id, node| {
+    let mut now = live_of(&job, |id, node| {
         graph
             .read(cx)
             .job_node_title(id, node)
             .map(|t| t.to_string())
     });
+    if let Some((words, fraction)) = together {
+        now.times = words;
+        now.fraction = Some(fraction);
+    }
     let me = cx.entity();
+    let alone = panel.goes_on_alone(run, cx).then(|| run.jobs.clone());
     Some(
         super::frame()
+            .debug_selector(|| "run-live".into())
             .child(
                 div()
                     .w_full()
@@ -217,8 +275,13 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
                             .child(now.step),
                     )
                     .child(
-                        transcript::words("run-stop", "Stop")
-                            .on_click(move |_, _, cx| me.update(cx, |this, cx| this.stop(cx))),
+                        transcript::words("run-stop", if several { "Stop All" } else { "Stop" })
+                            .on_click(move |_, _, cx| {
+                                me.update(cx, |this, cx| match (&alone, &this.talk) {
+                                    (Some(jobs), Some(talk)) => talk.stop_runs(jobs.clone()),
+                                    _ => this.stop(cx),
+                                })
+                            }),
                     ),
             )
             .child(match now.fraction {
@@ -238,9 +301,10 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
     )
 }
 
-/// The start of a text the run made.
-fn text_result(text: String) -> Div {
-    transcript::card().child(
+/// The start of a text the run made, under the values the run was given.
+fn text_result(of: String, text: String) -> Div {
+    let of = (!of.is_empty()).then(|| div().type_role(tk::TypeRole::UiSmall).child(of));
+    transcript::card().children(of).child(
         div()
             .w_full()
             .max_h(theme::px_size(tk::Size::ChatPicture))
@@ -281,11 +345,118 @@ fn tile(ix: usize, path: PathBuf, name: String, kind: Kind, cx: &mut Cx) -> Stat
 }
 
 impl AssistantPanel {
-    /// The job a run card is about: the first of the tool's runs the board still knows.
-    fn job_of(&self, run: &ToolUse, cx: &App) -> Option<JobRun> {
+    /// The runs of a card that the board still knows, in the order they were begun.
+    fn jobs_of<'a>(&self, run: &'a ToolUse, cx: &'a App) -> impl Iterator<Item = &'a JobRun> {
         let board = self.bridge.read(cx).board();
-        let mut jobs = board.jobs().filter(|j| run.jobs.contains(&j.id.0));
-        jobs.next().cloned()
+        let ids = run.jobs.iter().map(|j| JobId(j.clone()));
+        ids.filter_map(|id| board.job(&id))
+    }
+
+    /// Its runs put pictures into Outputs, as far as the workflow tells. A test saves nothing.
+    fn saves_pictures(&self, run: &ToolUse, cx: &App) -> bool {
+        let graph = self.graph.read(cx);
+        run.arguments["test"] != true
+            && (self.jobs_of(run, cx)).any(|job| graph.job_saves_pictures(&job.id))
+    }
+
+    /// How its runs ended: of this session by the board, which has none of an earlier one.
+    pub(in crate::assistant) fn ends_of(&self, run: &ToolUse, cx: &App) -> Tally {
+        let mut tally = Tally::default();
+        let mut known = self.jobs_of(run, cx).peekable();
+        if let (None, Some(queue)) = (known.peek(), &self.queue) {
+            return queue.read(cx).ends_of(&run.jobs);
+        }
+        known
+            .filter(|j| !j.live())
+            .for_each(|j| tally.add(j.status));
+        tally
+    }
+
+    /// The run a card tells of: the one that runs, else the next one, else the last.
+    fn job_of(&self, run: &ToolUse, cx: &App) -> Option<JobRun> {
+        let of = |status| self.jobs_of(run, cx).find(move |j| j.status == status);
+        of(JobStatus::Running)
+            .or_else(|| self.jobs_of(run, cx).find(|j| j.live()))
+            .or_else(|| self.jobs_of(run, cx).last())
+            .cloned()
+    }
+
+    /// How far several runs are: "3 of 24 done", what failed, the time so far and the time left.
+    fn together(&self, run: &ToolUse, job: &JobRun, cx: &App) -> (Vec<String>, f32) {
+        let board = self.bridge.read(cx).board();
+        let batch = job.batch.and_then(|tag| board.progress(tag.id));
+        let batch = batch.filter(|now| now.total == Some(run.jobs.len() as u32));
+        if let Some(now) = batch {
+            return (crate::runs::progress_words(&now), now.fraction());
+        }
+        let all = run.jobs.len();
+        let ended = |j: &&String| board.has_ended(&JobId((*j).clone()));
+        let done = run.jobs.iter().filter(ended).count();
+        (
+            vec![format!("{done} of {all} done")],
+            done as f32 / all as f32,
+        )
+    }
+
+    /// The values run `at` of a card was given in place of those of the workflow, as far as they tell it from the others.
+    pub(in crate::assistant) fn given_to(
+        &self,
+        run: &ToolUse,
+        at: usize,
+        cx: &App,
+    ) -> Option<String> {
+        let names = self.names(cx);
+        // The call says it, also after a restart; of runs made again only the engine knows.
+        let sets = match lines::sets_of(run) {
+            Some(sets) => sets,
+            None => {
+                let engine = self.bridge.read(cx).engine()?;
+                let of = |id: &String| engine.job_snapshot(&JobId(id.clone()));
+                let values = (run.jobs.iter()).map(|id| of(id).map(|j| j.values));
+                values.map(Option::unwrap_or_default).collect()
+            }
+        };
+        lines::apart(&sets, at, &names)
+    }
+
+    /// The first texts the runs made, each with the values its run was given.
+    fn texts_of(&self, run: &ToolUse, cx: &App) -> Vec<(String, String)> {
+        let place = |id: &JobId| run.jobs.iter().position(|j| *j == id.0);
+        let texts = self.jobs_of(run, cx).filter_map(|j| {
+            let text = j.text.clone().filter(|t| !t.trim().is_empty())?;
+            let of = place(&j.id).and_then(|at| self.given_to(run, at, cx));
+            Some((of.unwrap_or_default(), text))
+        });
+        texts.take(TEXTS).collect()
+    }
+
+    /// Its runs go on though its tool has answered: nobody waits for them, or the user said something meanwhile.
+    pub(in crate::assistant) fn goes_on_alone(&self, run: &ToolUse, cx: &App) -> bool {
+        run.state == ToolState::Done
+            && lines::went_on(run)
+            && self.jobs_of(run, cx).any(|j| j.finished.is_none())
+    }
+
+    /// Runs of this chat go on without their tool: their cards follow them, for a moment longer than they go.
+    pub(in crate::assistant) fn follows_a_run(&self, cx: &App) -> bool {
+        let just = |j: &JobRun| {
+            j.finished
+                .is_none_or(|at| at.elapsed() < tk::chat::RESULTS_WITHIN)
+        };
+        self.runs_alone().any(|t| self.jobs_of(t, cx).any(just))
+    }
+
+    /// Whether Stop leaves runs of this chat that go on by themselves.
+    pub(in crate::assistant) fn leaves_runs(&self, cx: &App) -> bool {
+        self.runs_alone().any(|t| self.goes_on_alone(t, cx))
+    }
+
+    fn runs_alone(&self) -> impl Iterator<Item = &ToolUse> {
+        let turns = self.shown.iter().flat_map(|s| s.chat.turns());
+        turns.flat_map(|t| &t.parts).filter_map(|p| match p {
+            graft_assistant::chats::Part::Tool(t) if lines::went_on(t) => Some(t),
+            _ => None,
+        })
     }
 
     /// Selects a result in Outputs.
@@ -296,9 +467,9 @@ impl AssistantPanel {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, live_of};
-    use crate::runs::RunBoard;
-    use graft_engine::{JobId, NodeRunState, RunEvent};
+    use super::{Kind, live_of, unmade};
+    use crate::runs::{RunBoard, Tally};
+    use graft_engine::{JobId, JobStatus, NodeRunState, RunEvent};
 
     #[test]
     fn a_run_says_its_node_its_step_and_how_far_it_is() {
@@ -328,9 +499,53 @@ mod tests {
         assert_eq!(now.title, "Sampler");
         assert_eq!(now.step, "step 12 of 28");
         assert_eq!(now.fraction, Some(12.0 / 28.0));
+        // A node without steps says what it does as the status bar says it.
+        board.apply(&RunEvent::NodeState {
+            job: id.clone(),
+            node: "n_base".into(),
+            state: NodeRunState::Running {
+                step: 0,
+                total: 0,
+                activity: "start".into(),
+            },
+        });
+        let starts = live_of(board.job(&id).expect("running"), titled);
+        assert_eq!(starts.step, "Starting Python");
+        // One step of one is no step to speak of.
+        board.apply(&RunEvent::NodeState {
+            job: id.clone(),
+            node: "n_base".into(),
+            state: NodeRunState::Running {
+                step: 0,
+                total: 1,
+                activity: "waiting for an answer".into(),
+            },
+        });
+        let one = live_of(board.job(&id).expect("running"), titled);
+        assert_eq!(one.step, "waiting for an answer");
+        assert_eq!(one.fraction, None);
         // A node that is not named on the canvas goes by its path.
         let other = live_of(board.job(&id).expect("running"), |_, _| None);
         assert_eq!(other.title, "n_base");
+    }
+
+    #[test]
+    fn runs_that_made_nothing_are_counted() {
+        use JobStatus::{Cancelled, Failed, Succeeded};
+        let said = |ends: &[JobStatus]| {
+            let mut tally = Tally::default();
+            ends.iter().for_each(|end| tally.add(*end));
+            unmade(tally)
+        };
+        assert_eq!(said(&[Succeeded, Succeeded]), None);
+        assert_eq!(
+            said(&[Succeeded, Cancelled, Cancelled]).as_deref(),
+            Some("2 stopped")
+        );
+        assert_eq!(
+            said(&[Failed, Cancelled]).as_deref(),
+            Some("1 failed, 1 stopped")
+        );
     }
 
     #[test]

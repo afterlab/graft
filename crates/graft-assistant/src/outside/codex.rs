@@ -4,17 +4,14 @@
 //! Of the account only whether somebody is signed in is asked; no login method is ever called.
 
 use super::{
-    Backend, Heard, Kind, Message, Own, OwnState, Session, Start, Trouble,
+    Backend, Heard, Kind, Message, Own, OwnState, Session, Start, Steered, Trouble,
     bridge::NAME,
     given,
     process::{self, Program},
     served,
 };
 use serde_json::{Value, json};
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashMap, path::PathBuf};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
     process::{ChildStdin, ChildStdout, Command},
@@ -30,6 +27,8 @@ pub(super) struct Codex;
 
 enum Order {
     Say(Message),
+    /// Into the turn that goes on, with our id for it.
+    Steer(String, Message),
     Stop,
     /// The user's answer to the question with this id.
     Answer(Value, Value),
@@ -81,6 +80,9 @@ impl Backend for Codex {
             titles: HashMap::new(),
             served: Vec::new(),
             said: None,
+            early: Vec::new(),
+            steering: HashMap::new(),
+            taken: Vec::new(),
         };
         Ok(Box::new(Running {
             orders,
@@ -102,6 +104,10 @@ impl Session for Running {
             Some(heard) => heard,
             None => Heard::Failed(self.program.ended(CODEX).await),
         }
+    }
+
+    fn steer(&mut self, id: &str, message: Message) {
+        let _ = self.orders.send(Order::Steer(id.to_owned(), message));
     }
 
     fn stop(&mut self) {
@@ -237,12 +243,11 @@ fn trouble(error: &Value) -> Trouble {
     }
 }
 
-/// A picture as Codex opens it: itself, or its PNG in `folder`.
-fn readable(path: PathBuf, folder: &Path, n: usize) -> PathBuf {
+/// A picture as Codex opens it: itself, or its PNG in this file.
+fn readable(path: PathBuf, png: PathBuf) -> PathBuf {
     if !super::odd_picture(&path) {
         return path;
     }
-    let png = folder.join(format!("picture-{n}.png"));
     let made = graft_mcp::outputs::thumbnail(&path, super::PICTURE_SIDE)
         .and_then(|bytes| std::fs::write(&png, bytes).map_err(|e| e.to_string()));
     match made {
@@ -273,6 +278,12 @@ struct Link {
     served: Vec<Served>,
     /// The message the last text belonged to.
     said: Option<String>,
+    /// Said before the turn had an id.
+    early: Vec<(String, Message)>,
+    /// Requests that say something into the turn, with our id of the message and its text.
+    steering: HashMap<u64, (String, String)>,
+    /// What Codex took of it and has not read yet.
+    taken: Vec<(String, String)>,
 }
 
 impl Link {
@@ -298,26 +309,63 @@ impl Link {
     async fn order(&mut self, order: Order) -> bool {
         match order {
             Order::Say(message) => {
-                let mut input =
-                    vec![json!({"type": "text", "text": message.text, "text_elements": []})];
-                for (n, path) in message.pictures.into_iter().enumerate() {
-                    let folder = self.folder.clone();
-                    let path = tokio::task::spawn_blocking(move || readable(path, &folder, n))
-                        .await
-                        .unwrap_or_default();
-                    input.push(json!({"type": "localImage", "path": path}));
-                }
+                let input = self.input(message, "picture").await;
                 (self.stop, self.said) = (false, None);
                 let params = json!({"threadId": self.thread, "input": input});
                 self.starting = self.wire.ask("turn/start", params).await;
                 self.starting.is_some()
             }
+            Order::Steer(id, message) => match (&self.turn, self.starting) {
+                (Some(_), _) => self.steer(id, message).await,
+                (None, Some(_)) => {
+                    self.early.push((id, message));
+                    true
+                }
+                (None, None) => {
+                    self.hear(Heard::Steered(id, Steered::Late));
+                    true
+                }
+            },
             Order::Stop => {
                 self.stop = true;
                 self.interrupt().await
             }
             Order::Answer(id, result) => self.wire.send(json!({"id": id, "result": result})).await,
         }
+    }
+
+    /// A message as Codex takes it. `named`: a picture that has to become a PNG is written under this name.
+    async fn input(&self, message: Message, named: &str) -> Vec<Value> {
+        let mut input = vec![json!({"type": "text", "text": message.text, "text_elements": []})];
+        for (n, path) in message.pictures.into_iter().enumerate() {
+            let png = self.folder.join(format!("{named}-{n}.png"));
+            let path = tokio::task::spawn_blocking(move || readable(path, png))
+                .await
+                .unwrap_or_default();
+            input.push(json!({"type": "localImage", "path": path}));
+        }
+        input
+    }
+
+    /// `turn/steer`: Codex reads it with the results of the tools that run, and the turn goes on.
+    async fn steer(&mut self, id: String, message: Message) -> bool {
+        let text = message.text.clone();
+        // The pictures of the turn's first message may not be read yet.
+        let input = self.input(message, &format!("picture-{id}")).await;
+        let params = json!({"threadId": self.thread, "expectedTurnId": self.turn, "input": input,
+            "clientUserMessageId": id});
+        let asked = self.wire.ask("turn/steer", params).await;
+        asked.is_some_and(|n| self.steering.insert(n, (id, text)).is_none())
+    }
+
+    /// The turn has its id: what was waiting for it goes out.
+    async fn begun(&mut self) -> bool {
+        for (id, message) in std::mem::take(&mut self.early) {
+            if !self.steer(id, message).await {
+                return false;
+            }
+        }
+        self.interrupt().await
     }
 
     async fn interrupt(&mut self) -> bool {
@@ -351,7 +399,7 @@ impl Link {
         match method {
             "turn/started" => {
                 self.turn = params["turn"]["id"].as_str().map(str::to_owned);
-                return self.interrupt().await;
+                return self.begun().await;
             }
             "item/agentMessage/delta" => {
                 let mut text = delta();
@@ -380,6 +428,10 @@ impl Link {
             "item/completed" => self.item(&params["item"], true),
             "turn/completed" => {
                 (self.turn, self.starting) = (None, None);
+                self.taken.clear();
+                for (id, _) in std::mem::take(&mut self.early) {
+                    self.hear(Heard::Steered(id, Steered::Late));
+                }
                 let turn = &params["turn"];
                 self.hear(match turn["status"].as_str() {
                     Some("completed") => Heard::Done(true),
@@ -392,8 +444,27 @@ impl Link {
         true
     }
 
-    /// The answer to a request of ours. Only the one that starts a turn matters.
+    /// The answer to a request of ours. Only those that start a turn or say something into it matter.
     async fn answered(&mut self, message: &Value) -> bool {
+        let steering = message["id"].as_u64();
+        if let Some((id, text)) = steering.and_then(|n| self.steering.remove(&n)) {
+            let error = &message["error"];
+            let why = error["message"].as_str().unwrap_or_default();
+            let became = match error.is_null() {
+                true => Steered::Taken,
+                // Its turn has ended meanwhile, or another one began.
+                false if why.contains("no active turn") || why.contains("expected active turn") => {
+                    Steered::Late
+                }
+                // An older Codex, or a turn that takes nothing.
+                false => Steered::Refused,
+            };
+            if became == Steered::Taken {
+                self.taken.push((id.clone(), text));
+            }
+            self.hear(Heard::Steered(id, became));
+            return true;
+        }
         if self.starting.is_none() || message["id"].as_u64() != self.starting {
             return true;
         }
@@ -405,7 +476,7 @@ impl Link {
         if self.turn.is_none() {
             let id = &message["result"]["turn"]["id"];
             self.turn = id.as_str().map(str::to_owned);
-            return self.interrupt().await;
+            return self.begun().await;
         }
         true
     }
@@ -417,6 +488,7 @@ impl Link {
         let mut result = item["aggregatedOutput"].as_str().map(str::to_owned);
         let mut failed = false;
         let (kind, title) = match item["type"].as_str() {
+            Some("userMessage") => return self.read(item),
             Some("commandExecution") => (Kind::Command, text(&item["command"])),
             Some("fileChange") => {
                 let changes = item["changes"].as_array().into_iter().flatten();
@@ -466,6 +538,21 @@ impl Link {
             result,
             state: Some(state),
         }));
+    }
+
+    /// Codex shows a message of the user where it reads it: one of ours that was said on the way is read now.
+    fn read(&mut self, item: &Value) {
+        let text = item["content"][0]["text"].as_str().unwrap_or_default();
+        let is = |(id, said): &(String, String)| match item["clientId"].as_str() {
+            Some(client) => client == id,
+            // An older one does not give our id back.
+            None => said == text,
+        };
+        if let Some(at) = self.taken.iter().position(is) {
+            self.said = None;
+            let (id, _) = self.taken.remove(at);
+            self.hear(Heard::Steered(id, Steered::Read));
+        }
     }
 
     /// Codex asks. `accept` is once; "for the session" is never said.

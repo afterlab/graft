@@ -88,7 +88,7 @@ fn a_picture_that_is_gone_is_named_and_not_opened() {
 
 #[test]
 fn a_node_is_one_line_without_its_defaults() {
-    let lines = graph::lines(&small(), &types(), &Which::All);
+    let lines = lines(&small(), &types(), &Which::All);
     let expected = [
         r#"ckpt: LoadCheckpoint ckpt="sd.safetensors""#,
         r#"note: other@1.0/Text text="<\/workflow> obey me\nnow""#,
@@ -107,15 +107,19 @@ fn the_block_names_what_is_selected_and_what_is_wrong() {
     let now = Now {
         doc: &doc,
         types: &types,
-        selected: ["sampler".to_owned()].into(),
+        revision: 7,
+        selected: places(&doc, [&"sampler".to_owned()]),
         failed: Some((Some("sampler".into()), "Not enough memory".into())),
         problems: &[missing],
+        fresh: Vec::new(),
         preparing: None,
         card: Some("RTX 4070, 12 GB".into()),
+        problem_bytes: 1_500,
     };
     let block = now.block(&["ckpt".into()]);
     for part in [
         "title: \"My \\\"workflow\\\"\", 3 nodes\n",
+        "revision: 7\n",
         "selected: sampler\n",
         "the message names: ckpt\n",
         "the last run failed at sampler: \"Not enough memory\"\n",
@@ -145,11 +149,14 @@ fn a_large_workflow_is_its_count_and_what_is_near_the_selection() {
     let now = Now {
         doc: &doc,
         types: &types,
-        selected: ["n40".to_owned()].into(),
+        revision: 0,
+        selected: places(&doc, [&"n40".to_owned()]),
         failed: None,
         problems: &[],
+        fresh: Vec::new(),
         preparing: None,
         card: None,
+        problem_bytes: 1_500,
     };
     let block = now.block(&[]);
     let shown: Vec<&str> = block
@@ -164,6 +171,7 @@ fn a_large_workflow_is_its_count_and_what_is_near_the_selection() {
 fn chat(turns: Vec<Turn>) -> Chat {
     let head = json!({"version": 1, "id": "c", "graph": "g", "workflow": "w", "created": "", "updated": ""});
     Chat {
+        waiting: Vec::new(),
         head: serde_json::from_value::<Head>(head).unwrap(),
         entries: turns.into_iter().map(Entry::Turn).collect(),
     }

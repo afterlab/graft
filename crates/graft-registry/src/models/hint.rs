@@ -29,6 +29,45 @@ pub const ASSISTANT_FOLDERS: &[&str] = &[
     "qwen3.5-4b",
 ];
 
+/// The folder that files of a kind go into, where it is not called like the kind: [`kind_folder`] the other way round.
+pub(super) const KIND_FOLDERS: &[(&str, &str)] = &[
+    ("checkpoint", "checkpoints"),
+    ("diffusion_model", "diffusion_models"),
+    ("vae", "vae"),
+    ("lora", "loras"),
+    ("text_encoder", "text_encoders"),
+    ("upscale", "upscale_models"),
+    ("sam", "sams"),
+    ("lut", "luts"),
+    ("controlnet", "controlnet"),
+    ("ipadapter", "ipadapter"),
+    ("clip_vision", "clip_vision"),
+    ("embedding", "embeddings"),
+    ("face_restore", "facerestore_models"),
+    ("style_model", "style_models"),
+    ("audio_encoder", "audio_encoders"),
+    ("vocoder", "vocoders"),
+    ("audio_vae", "audio_vae"),
+    ("latent_upscaler", "latent_upscale_models"),
+    ("model_patch", "model_patches"),
+    ("stem_separator", "stem_separators"),
+    ("tts", "tts"),
+    ("restoration", "restoration_models"),
+    ("frame_interp", "frame_interpolation"),
+    ("mesh_model", "mesh_models"),
+    ("segmenter", "segmenters"),
+    ("matting", "matting"),
+    ("captioner", "captioners"),
+    ("identity_adapter", "identity"),
+    ("annotator", "annotators"),
+    ("detector", "ultralytics"),
+];
+
+pub(super) fn folder_for(kind: &str) -> Option<&'static str> {
+    let mut all = KIND_FOLDERS.iter();
+    all.find(|(k, _)| *k == kind).map(|(_, folder)| *folder)
+}
+
 /// Whether the file lies in `llm/<id>/`, at the root or below other folders.
 fn is_assistants(relative: &Path) -> bool {
     let folders: Vec<&str> = (relative.parent().into_iter())
@@ -240,6 +279,15 @@ fn annotator_subtype(relative: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_in_the_folder_for_its_kind_is_of_that_kind() {
+        for (kind, folder) in KIND_FOLDERS {
+            let path = format!("{folder}/x.pth");
+            let hint = folder_hint(RootLayout::Comfy, Path::new(&path));
+            assert_eq!(hint.kind.as_deref(), Some(*kind), "{folder}");
+        }
+    }
 
     #[test]
     fn a_kind_folder_counts_at_the_root_and_one_level_down() {

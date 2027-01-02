@@ -34,6 +34,7 @@ from graft_control.preprocess import common as c
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def face_similarity(ctx: g.Context, *, reference, images, face_detector, face_recognizer, device, residency: str = "auto") -> dict:
     ref = c.frames_u8(reference)[0]

@@ -57,6 +57,29 @@ fn by_socket(a: Option<[f32; 2]>, b: Option<[f32; 2]>, inputs_y: Option<f32>) ->
     key(a).partial_cmp(&key(b)).unwrap_or(Ordering::Equal)
 }
 
+/// The id of a subgraph an op makes: the one asked for when it is free, else a new one. The op and the answer have it.
+pub(super) fn new_subgraph(
+    w: &mut Work,
+    asked: &mut Option<SubgraphId>,
+) -> Result<SubgraphId, EditError> {
+    let id = match asked.clone() {
+        Some(s) => {
+            if !is_prefixed_id(s.as_str(), "sg_") {
+                return Err(w.bad(format!("{s} is not a valid subgraph id (sg_…)")));
+            }
+            if w.doc.subgraphs.contains_key(&s) {
+                return Err(EditError::DuplicateId { id: s.to_string() });
+            }
+            s
+        }
+        None => w.doc.fresh_subgraph_id(),
+    };
+    *asked = Some(id.clone());
+    w.id_map
+        .insert(format!("#{}:subgraph", w.index), id.to_string());
+    Ok(id)
+}
+
 pub(super) fn collapse(
     w: &mut Work,
     scope: &Scope,
@@ -164,21 +187,7 @@ pub(super) fn collapse(
         outputs.sort_by(|a, b| by_socket(of(a), of(b), None));
     }
 
-    let sg_id = match subgraph.clone() {
-        Some(s) => {
-            if !is_prefixed_id(s.as_str(), "sg_") {
-                return Err(w.bad(format!("{s} is not a valid subgraph id (sg_…)")));
-            }
-            if w.doc.subgraphs.contains_key(&s) {
-                return Err(EditError::DuplicateId { id: s.to_string() });
-            }
-            s
-        }
-        None => w.doc.fresh_subgraph_id(),
-    };
-    *subgraph = Some(sg_id.clone());
-    w.id_map
-        .insert(format!("#{}:subgraph", w.index), sg_id.to_string());
+    let sg_id = new_subgraph(w, subgraph)?;
     let call_id = match call.clone() {
         Some(c) => {
             if !NodeId::is_valid(c.as_str()) || set.contains(&c) {

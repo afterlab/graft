@@ -366,7 +366,7 @@ fn the_templates_panel_opens_the_group_of_the_open_workflow(cx: &mut TestAppCont
     let dir = Dir::new("templates");
     let (shell, _events, cx) = open(&dir.0, cx);
     let groups = |cx: &mut VisualTestContext| {
-        shell.read_with(cx, |s, cx| s.panels.templates().read(cx).open_groups())
+        shell.read_with(cx, |s, cx| s.panels.templates().read(cx).open_groups(cx))
     };
     let show = |title: &str, cx: &mut VisualTestContext| {
         let doc = serde_json::json!({"format": "graft.graph", "version": 1, "id": "0194c7a2-5b31-7c40-8e11-2a4f6b0c1d78",

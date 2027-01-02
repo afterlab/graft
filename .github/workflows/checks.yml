@@ -1,9 +1,10 @@
 # Checks: what nobody ran by hand before, on every push and pull request.
 #
 # - Python: the tests of the SDK, the worker and the packs (tools/run_python_tests.py) on Linux and Windows, with the CPU build
-#   of PyTorch (no GPU, no model weights, no network for the tests), then `graft check` on every pack and the two sample plugins
-#   (it fails on a stale manifest, a duplicate id, a bad entry, an undeclared architecture), then the sample plugins copied out
-#   of the repository must still lock. The uv cache (the wheels, CPU PyTorch included) is kept between runs.
+#   of PyTorch (no GPU, no model weights, no network for the tests), shared among jobs; the job after them checks that every test file
+#   was run on every system. The first share also runs `graft check` on every pack and the two sample plugins (it fails on a stale
+#   manifest, a duplicate id, a bad entry, an undeclared architecture), and the sample plugins copied out of the repository must
+#   still lock. The uv cache (the wheels, CPU PyTorch included) is kept between runs.
 # - The freeze of 0.1.x (tools/freeze.py): the SDK and the toolkit in the Python jobs, everything else in Generated files. A change that
 #   breaks a plugin, a workflow, a script or an agent made for an earlier 0.1.x fails, with the way to do it properly.
 # - Generated files: the schemas under protocol/, the Python protocol module, the plugin manifests (Rust parses them, `graft check`
@@ -17,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.ref }}
@@ -32,18 +34,40 @@ env:
   FREEZE: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && '--complete' || '' }}
 
 jobs:
+  # A push that changes only guides and pictures needs none of the jobs below (tools/ci_changes.py), but its links are checked here.
+  changes:
+    name: What changed, links of the docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_changes.py | tee -a "$GITHUB_OUTPUT"
+      - name: Docs links and examples
+        run: python3 tools/check_docs.py
+
   python:
     name: Python (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            os: windows-latest
-          - name: Linux
-            os: ubuntu-22.04
+          - { name: Windows 1/2, os: windows-latest, set: windows, shard: 1/2, checks: true }
+          - { name: Windows 2/2, os: windows-latest, set: windows, shard: 2/2 }
+          - { name: Linux, os: ubuntu-22.04, set: linux, shard: 1/1, checks: true }
+          # RTX 50 cards with a driver from before 580 get the last PyTorch of the CUDA 12.8 set, which is older than the lock's.
+          - { name: "Linux, PyTorch of CUDA 12.8", os: ubuntu-22.04, torch: cu128, set: cu128, shard: 1/1, checks: true }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       GRAFT_STREAMED_APART: "1"  # the job `streamed` below runs test_streamed_families.py
     defaults:
@@ -67,7 +91,7 @@ jobs:
       # The CPU build of the PyTorch version in Graft's lock first, so that nothing below pulls a CUDA one; then what the packs import.
       - name: Environment
         run: |
-          python tools/ci_python.py torch > "$RUNNER_TEMP/torch.txt"
+          python tools/ci_python.py torch ${{ matrix.torch }} > "$RUNNER_TEMP/torch.txt"
           uv pip install --index-url https://download.pytorch.org/whl/cpu -r "$RUNNER_TEMP/torch.txt"
           python tools/ci_python.py requirements > "$RUNNER_TEMP/requirements.txt"
           uv pip install -r "$RUNNER_TEMP/requirements.txt"
@@ -79,16 +103,27 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name"; else lscpu | grep -E "Model name|^CPU\(s\)"; fi
           python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
 
+      - name: What is in the runner's own folders
+        run: python tools/left_behind.py before "$RUNNER_TEMP/found.json"
+      # One process for each of the four processors: the networks are tiny, so one process hardly uses more than one.
       - name: Tests
-        run: python tools/run_python_tests.py
+        run: python tools/run_python_tests.py --shard ${{ matrix.shard }} --processes 4 --ran python-ran-${{ strategy.job-index }}.json
+      - name: No test wrote into the runner's documents, settings, data or trash
+        if: success() || failure()
+        run: python tools/left_behind.py after "$RUNNER_TEMP/found.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-ran-${{ matrix.set }}-${{ strategy.job-index }}
+          path: python-ran-${{ strategy.job-index }}.json
 
       # Every relative link and anchor of README.md and docs/, and the code the guides quote from the sample plugins (under a second).
       - name: Docs links and examples
-        if: success() || failure()
+        if: matrix.checks && (success() || failure())
         run: python tools/check_docs.py
 
       - name: graft check, every pack and sample plugin
-        if: success() || failure()
+        if: matrix.checks && (success() || failure())
         run: |
           export PYTHONPATH="$(python tools/ci_python.py pythonpath)"
           failed=0
@@ -100,12 +135,12 @@ jobs:
 
       # docs/building.md, "When the freeze check fails", says what to do.
       - name: "0.1.x freeze: SDK and toolkit"
-        if: success() || failure()
+        if: matrix.checks && (success() || failure())
         run: python tools/freeze.py check sdk $FREEZE
 
       # A sample plugin copied anywhere locks by itself (no path into the checkout).
       - name: Sample plugins lock outside the repository
-        if: success() || failure()
+        if: matrix.checks && (success() || failure())
         run: |
           for dir in examples/plugins/*/; do
             copy="$RUNNER_TEMP/sample-$(basename "$dir")"
@@ -119,6 +154,8 @@ jobs:
   # (bubblewrap on Linux, a Job Object on Windows).
   sand3d:
     name: Python (Sand3D environment, ${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -158,16 +195,19 @@ jobs:
           PYTHONFAULTHANDLER: "1"
         run: uv run --frozen --no-sync python -m unittest discover -s tests -v
 
-  # Every family with every block streamed (test_streamed_families.py): a good half hour of work, shared among four jobs (the table of what takes
-  # how long is in graft_core_dev/streamed.py), under ten minutes each on the slowest runner. A job writes the loaders it ran a model with; the
-  # one after them checks that all together left none out. The test computes in fp32 (graft_core_dev/half.py), as a processor without AVX-512
+  # Every family with every block streamed (test_streamed_families.py): a good half hour of work in four shares (the table of what takes how
+  # long is in graft_core_dev/streamed.py), two side by side in each of two jobs. A share writes the loaders it ran a model with; the job
+  # after them checks that all together left none out. The test computes in fp32 (graft_core_dev/half.py), as a processor without AVX-512
   # takes up to 25 times longer for bf16; one small network runs in real bf16.
   streamed:
-    name: Python (Linux, streamed models ${{ matrix.shard }})
+    name: Python (Linux, streamed models ${{ matrix.shares }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/4", "2/4", "3/4", "4/4"]
+        # Share 4 takes most memory (8.5 GB), share 1 least (3); a job has 16.
+        shares: ["1 and 4", "2 and 3"]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     defaults:
@@ -200,25 +240,35 @@ jobs:
           lscpu | grep -E "Model name|^CPU\(s\)"
           python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
 
-      # The file is alone in this run, so it need not start a process of its own, and its log (the time of every family) is not captured.
+      # The file is alone in its process, so it need not start one of its own, and its log (the time of every family) is not captured.
       # A run that hangs is stopped before the job's limit with every thread's stack in the log (faulthandler on SIGABRT).
       - name: Streamed models
         env:
           PYTHONFAULTHANDLER: "1"
           GRAFT_TEST_OWN_PROCESS: "1"
-          GRAFT_STREAMED_SHARD: ${{ matrix.shard }}
-          GRAFT_STREAMED_RAN: streamed-ran-${{ strategy.job-index }}.json
+          OMP_NUM_THREADS: "2"
+          SHARES: ${{ matrix.shares }}
         run: |
-          PYTHONPATH="$(python tools/ci_python.py pythonpath)" timeout -s ABRT 20m python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v
+          export PYTHONPATH="$(python tools/ci_python.py pythonpath)"
+          one() {
+            GRAFT_STREAMED_SHARD=$1/4 GRAFT_STREAMED_RAN=streamed-ran-$1.json /usr/bin/time -f '%M KB at most' timeout -s ABRT 25m \
+              python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v 2>&1 | sed -u "s/^/$1| /"
+          }
+          one "${SHARES% and *}" & first=$!
+          one "${SHARES#* and }" & second=$!
+          failed=0
+          wait $first || failed=1
+          wait $second || failed=1
+          exit $failed
 
       - uses: actions/upload-artifact@v7
         with:
           name: streamed-ran-${{ strategy.job-index }}
-          path: streamed-ran-${{ strategy.job-index }}.json
+          path: streamed-ran-*.json
 
-  streamed-coverage:
-    name: Python (Linux, streamed models, none left out)
-    needs: streamed
+  coverage:
+    name: Python (no test and no model left out)
+    needs: [python, streamed]
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     defaults:
@@ -253,6 +303,18 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          pattern: python-ran-*
+          path: python-ran
+
+      - name: Every test file was run once on every system
+        run: |
+          for set in windows linux cu128; do
+            echo "== $set"
+            python tools/run_python_tests.py coverage python-ran/python-ran-$set-*/*.json
+          done
+
+      - uses: actions/download-artifact@v8
+        with:
           pattern: streamed-ran-*
           merge-multiple: true
           path: ran
@@ -262,10 +324,10 @@ jobs:
 
   generated:
     name: Generated files
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 90
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
 
@@ -276,19 +338,10 @@ jobs:
           activate-environment: true
           enable-cache: false
 
-      - name: Linux packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
-            libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev
-
-      - name: Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust
         with:
-          key: generated
+          cache: dev
+          write: "false"
 
       - name: Schemas under protocol/
         run: |
@@ -313,9 +366,11 @@ jobs:
         if: success() || failure()
         run: cargo xtask check-packs
 
+      # With the example that the freeze check below runs, and for the whole workspace: the dependencies then have the features of the tests
+      # (release.yml), whose cache this job reads.
       - name: Build graft
         if: success() || failure()
-        run: cargo build --locked -p graft
+        run: cargo build --locked --workspace --bin graft --example surface
 
       # The node catalog the binary reads from the packs' manifests: docs/nodes.md lists it, every node has a help page.
       - name: docs/nodes.md and node help pages

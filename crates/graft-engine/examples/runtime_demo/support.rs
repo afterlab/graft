@@ -439,6 +439,10 @@ impl Demo {
             batch: None,
             doc: None,
             files: Vec::new(),
+            holding: Default::default(),
+            by: None,
+            values: Default::default(),
+            shown: Default::default(),
         }
     }
 
@@ -563,6 +567,9 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
                     say(format!("event   progress {node} {activity} {step}/{total}"))
                 }
                 RunEvent::NodeProgress { .. } => {}
+                RunEvent::NodeHeld { held, .. } => {
+                    say(format!("event   held {}: {}", held.node, held.why))
+                }
                 RunEvent::NodePreview {
                     node,
                     step,

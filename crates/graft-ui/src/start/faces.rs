@@ -121,6 +121,16 @@ impl Faces {
         }
     }
 
+    /// Lets go of the pictures in `dir`: they may be others now.
+    pub fn forget_in(&mut self, dir: &Path, cx: &mut App) {
+        let gone: Vec<PathBuf> = self.0.keys().filter(|p| p.parent() == Some(dir)).cloned().collect();
+        for path in gone {
+            if let Some(Face::Picture(image)) = self.0.remove(&path) {
+                cx.drop_image(image, None);
+            }
+        }
+    }
+
     pub fn clear(&mut self, cx: &mut App) {
         for (_, face) in self.0.drain() {
             if let Face::Picture(image) = face {

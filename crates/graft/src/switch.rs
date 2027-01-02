@@ -8,7 +8,10 @@ use graft_core::{
     EngineApi, EngineEvent, EventStream, FileTarget, GraphSource, JobId, JobSnapshot, ModelEntry,
     ModelQuery, NodeQuery, NodeSummary, OutputRecord, PluginAction, PluginInfo, RecipeInfo,
     ReloadOptions, ReloadReport, Result, RunRequest,
-    graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction},
+    graph::{
+        Applied, ChangesSince, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery, Origin,
+        Revision, SelectOp, Selection, SubgraphAbout, Transaction, Undone,
+    },
     types::{NodeSpec, NodeTypeRef},
 };
 use std::{
@@ -177,6 +180,9 @@ impl EngineApi for SwitchEngine {
     ) -> Result<graft_core::StorageCleared> {
         self.engine().clear_storage(part).await
     }
+    async fn details_files(&self, set: Option<bool>) -> Result<bool> {
+        self.engine().details_files(set).await
+    }
     async fn queue(
         &self,
         action: graft_core::QueueAction,
@@ -334,6 +340,97 @@ impl EngineApi for SwitchEngine {
     }
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.engine().rename_document(self.doc(doc), name).await
+    }
+    fn templates_folder(&self) -> Option<PathBuf> {
+        self.engine().templates_folder()
+    }
+    async fn check(&self, mut req: graft_core::CheckRequest) -> Result<graft_core::CheckReport> {
+        req.source = self.source(req.source);
+        self.engine().check(req).await
+    }
+    async fn read_graph(&self, doc: DocId, query: GraphQuery) -> Result<GraphPart> {
+        self.engine().read_graph(self.doc(doc), query).await
+    }
+    async fn describe_subgraph(&self, doc: DocId, id: String) -> Result<SubgraphAbout> {
+        self.engine().describe_subgraph(self.doc(doc), id).await
+    }
+    async fn changes_since(&self, doc: DocId, since: Revision) -> Result<ChangesSince> {
+        self.engine().changes_since(self.doc(doc), since).await
+    }
+    async fn preview_edit(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied> {
+        self.engine()
+            .preview_edit(self.doc(doc), tx, base, origin)
+            .await
+    }
+    async fn edit_changes(&self, doc: DocId, edit: String) -> Result<EditChanges> {
+        self.engine().edit_changes(self.doc(doc), edit).await
+    }
+    async fn undo_edit(
+        &self,
+        doc: DocId,
+        edit: String,
+        base: Option<Revision>,
+        origin: Origin,
+        turn: Option<graft_core::graph::CoalesceKey>,
+        preview: bool,
+    ) -> Result<Undone> {
+        self.engine()
+            .undo_edit(self.doc(doc), edit, base, origin, turn, preview)
+            .await
+    }
+    async fn find_models(&self, req: graft_core::ModelFind) -> Result<Vec<graft_core::FoundModel>> {
+        self.engine().find_models(req).await
+    }
+    async fn import_model(&self, req: graft_core::ImportModel) -> Result<graft_core::ImportReport> {
+        self.engine().import_model(req).await
+    }
+    async fn find_results(
+        &self,
+        req: graft_core::ResultFind,
+    ) -> Result<Vec<graft_core::FoundResult>> {
+        self.engine().find_results(req).await
+    }
+    async fn list_runs(&self, q: graft_core::RunQuery) -> Result<graft_core::RunsPage> {
+        self.engine().list_runs(q).await
+    }
+    async fn control_runs(&self, req: graft_core::RunsControl) -> Result<graft_core::RunsChanged> {
+        self.engine().control_runs(req).await
+    }
+    async fn run_log(&self, job: JobId, lines: u32) -> Result<graft_core::RunLog> {
+        self.engine().run_log(job, lines).await
+    }
+    async fn memory(&self, req: graft_core::MemoryAsk) -> Result<graft_core::MemoryReport> {
+        self.engine().memory(req).await
+    }
+    async fn open_workflow(&self, path: PathBuf) -> Result<graft_core::OpenedFile> {
+        self.engine().open_workflow(path).await
+    }
+    async fn copy_document(&self, doc: DocId) -> Result<DocId> {
+        self.engine().copy_document(self.doc(doc)).await
+    }
+    async fn compare_document(
+        &self,
+        doc: DocId,
+        with: graft_core::CompareWith,
+    ) -> Result<graft_core::Compared> {
+        use graft_core::CompareWith;
+        let with = match with {
+            CompareWith::Doc { doc } => CompareWith::Doc { doc: self.doc(doc) },
+            other => other,
+        };
+        self.engine().compare_document(self.doc(doc), with).await
+    }
+    async fn list_workflows(&self) -> Result<Vec<graft_core::SavedWorkflow>> {
+        self.engine().list_workflows().await
+    }
+    async fn put_away(&self, doc: DocId) -> Result<graft_core::PutAway> {
+        self.engine().put_away(self.doc(doc)).await
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx): (Sender<EngineEvent>, Receiver<EngineEvent>) = async_channel::unbounded();

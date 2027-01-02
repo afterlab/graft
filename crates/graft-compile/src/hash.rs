@@ -82,10 +82,11 @@ pub(crate) fn region_key(
     CacheKey(*h.finalize().as_bytes())
 }
 
-/// The digest of a body: its node hashes in order and the outputs it hands back.
+/// The digest of a body: its node hashes in order, the outputs it hands back and those no node makes.
 pub(crate) fn body_digest(
     hashes: &[CacheKey],
     outputs: &[(Option<PortName>, usize, PortName)],
+    given: &BTreeMap<PortName, KeyIn>,
 ) -> CacheKey {
     let mut h = blake3::Hasher::new();
     h.update(b"graft.body.1");
@@ -96,6 +97,10 @@ pub(crate) fn body_digest(
         text(&mut h, name.as_ref().map_or("", |n| n.as_str()));
         h.update(&(*node as u64).to_le_bytes());
         text(&mut h, port.as_str());
+    }
+    if !given.is_empty() {
+        text(&mut h, "given");
+        inputs(&mut h, given);
     }
     CacheKey(*h.finalize().as_bytes())
 }

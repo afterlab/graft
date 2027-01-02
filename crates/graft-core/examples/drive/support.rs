@@ -156,6 +156,7 @@ fn print_run(run: graft_engine::RunEvent) {
             ..
         } if step == total => say(format!("event progress {node} {activity} {step}/{total}")),
         NodeProgress { .. } => {}
+        NodeHeld { held, .. } => say(format!("event held {}: {}", held.node, held.why)),
         NodePreview {
             node,
             step,
@@ -256,6 +257,8 @@ pub fn run_request(source: GraphSource, origin: graft_graph::Origin) -> RunReque
         priority: 0,
         approvals: Vec::new(),
         cache: CacheMode::Use,
+        hold: Default::default(),
+        values: Default::default(),
         origin,
     }
 }

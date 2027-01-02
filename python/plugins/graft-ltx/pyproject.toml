@@ -1,6 +1,6 @@
 [project]
 name = "graft-ltx-nodes"
-version = "0.1.5"
+version = "0.1.6"
 description = "Graft LTX-2.5 pack: video and audio VAEs, vocoder, latent upscalers; SANA-Video 2.5."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
@@ -31,7 +31,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_ltx.nodes", "graft_ltx.sana25.nodes", "graft_ltx.cards"]
 # Shares the core pack's environment group.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 opaque_types = [{ kind = "graft.ltx.dfr_keyframes", title = "DFR keyframes" }]
 
 [tool.graft.category_labels]

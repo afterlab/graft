@@ -3,7 +3,11 @@
 use crate::CacheKey;
 use graft_graph::{Diagnostics, GraphDoc};
 use graft_types::*;
-use std::{collections::BTreeMap, fmt, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    sync::Arc,
+};
 
 /// `n_samp`, or `n_call/n_inner` for an inlined subgraph node, `n_map[3]/n_x` inside a region.
 #[derive(
@@ -53,6 +57,31 @@ pub struct Body {
     /// Region bodies: every output carries its name (a body interface output, or `out<k>` of a lifted
     /// implicit map).
     pub outputs: Vec<PlanOutput>,
+    /// The outputs of a region body that no node makes: a constant, or a parameter that is handed on.
+    pub given: Vec<(PortName, PlanInput)>,
+}
+
+impl Body {
+    /// The paths of its nodes in the order they run, a flow node before its body, and the environments they need.
+    pub(crate) fn in_order(&self, runs: &mut Vec<String>, environments: &mut BTreeSet<String>) {
+        for n in &self.nodes {
+            // A lifted map is no node of the workflow: its members are.
+            if !n.path.0.ends_with("[map]") {
+                runs.push(n.path.0.clone());
+            }
+            match &n.exec {
+                ExecTarget::Rust { .. } => {}
+                ExecTarget::Worker { env, .. } => drop(environments.insert(env.clone())),
+                ExecTarget::Region(r) => {
+                    let region = &self.regions[*r];
+                    region.body.in_order(runs, environments);
+                    if let RegionKind::If { otherwise, .. } = &region.kind {
+                        otherwise.in_order(runs, environments);
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

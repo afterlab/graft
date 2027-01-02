@@ -95,6 +95,11 @@ impl Typed {
             asked: self.asked_in(flat, v).map(|a| Asked { by: None, ..a }),
         })
     }
+    /// Whether the node runs once for each item of the list on this input (an implicit map).
+    pub(crate) fn runs_over(&self, i: Idx, port: &PortName) -> bool {
+        let link = self.typing[i].as_ref().and_then(|t| t.links.get(port));
+        matches!(link, Some(Ok(Coercion::ImplicitMap)))
+    }
     /// The bound type of an input port (variadic instances by their base port).
     pub(crate) fn input_type(&self, i: Idx, port: &PortName) -> Option<&Type> {
         let t = self.typing[i].as_ref()?;
@@ -500,7 +505,7 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
                         if node.origin.exact
                             && let Some(d) = diags.0.last_mut()
                         {
-                            d.fix = Some(other.fix(&node.origin.scope, &node.origin.node));
+                            d.diag.fix = Some(other.fix(&node.origin.scope, &node.origin.node));
                         }
                     }
                 }

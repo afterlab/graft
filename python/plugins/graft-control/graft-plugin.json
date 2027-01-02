@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.control",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "title": "Graft control",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -16,8 +16,8 @@
     "torch": {
       "indexes": [
         "cu130",
-        "cu128",
         "cu126",
+        "cu128",
         "cpu"
       ]
     }
@@ -1709,6 +1709,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "ArcFace",
         "face distance",
@@ -2611,6 +2612,7 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "writes": "session",
       "keywords": [
         "keypoints",
         "openpose editor",
@@ -4116,6 +4118,6 @@
       "template": "parallax-from-depth"
     }
   ],
-  "manifest_hash": "0c8ac81ebda93285183fe254ad050f9e563e9f0cdf537b0fe8d21af6314c58ed",
-  "code_hash": "9d312c0cf62b897f7d32c59dba463bbc640b628119e9e24e7f321b142854009f"
+  "manifest_hash": "8e755814d278d1ea71621922affa8a1d74158e6b595884ebcfd2e7634d7befb0",
+  "code_hash": "08896e7b0b1b82c2e90e699e2ec648239d50111c08cd868a2b0adb8d5a7babe6"
 }

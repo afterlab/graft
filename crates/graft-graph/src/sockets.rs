@@ -550,6 +550,67 @@ fn text_ident(label: &str) -> String {
     }
 }
 
+/// [`Session::socket_for_input`] of a document that is being edited.
+pub(crate) fn for_input(typer: &Typer, scope: &Scope, to: &InPortRef) -> Option<InterfacePort> {
+    let (node, spec) = typer.node_spec(scope, &to.node).ok()?;
+    let p = spec.input_port(&to.port).filter(|p| !p.const_only)?;
+    let bound = typer.typing(scope, &to.node).and_then(|t| {
+        let found = t.inputs.iter().find(|(n, _)| n == &p.name)?;
+        found.1.clone()
+    });
+    let typed = match node.inputs.get(&to.port) {
+        Some(Input::Const { value }) if !value.is_null() => Some(value.clone()),
+        _ => None,
+    };
+    let parts = Parts::of(node, p);
+    let (name, label) = match (&parts, to.port.variadic_index()) {
+        (Some(parts), Some(i)) => {
+            let name = parts.given_name(i).unwrap_or(parts.noun());
+            (port_ident(name), None)
+        }
+        _ => (port_ident(p.name.as_str()), p.label.clone()),
+    };
+    Some(InterfacePort {
+        name: PortName::new(name),
+        ty: bound.map_or_else(|| p.ty.clone(), TypeExpr::Concrete),
+        default: typed.or_else(|| p.default.clone()),
+        label,
+        widget: p.widget.as_ref().and_then(own_widget),
+        constraints: p.constraints.clone(),
+        group: None,
+        aliases: Vec::new(),
+        extra: Extra::new(),
+    })
+}
+
+/// [`Session::socket_for_output`] of a document that is being edited.
+pub(crate) fn for_output(
+    typer: &Typer,
+    scope: &Scope,
+    from: &OutPortRef,
+) -> Option<SubgraphOutput> {
+    let bound = typer.output_type(scope, from).map(TypeExpr::Concrete);
+    let (declared, label) = if from.node.is_subgraph_inputs() {
+        let Scope::Subgraph(id) = scope else {
+            return None;
+        };
+        let sg = typer.doc.subgraphs.get(id)?;
+        let i = sg.inputs.iter().find(|i| i.name == from.port)?;
+        (i.ty.clone(), i.label.clone())
+    } else {
+        let (_, spec) = typer.node_spec(scope, &from.node).ok()?;
+        let o = spec.outputs.iter().find(|o| o.name == from.port)?;
+        (o.ty.clone(), o.label.clone())
+    };
+    Some(SubgraphOutput {
+        name: PortName::new(port_ident(from.port.as_str())),
+        ty: bound.unwrap_or(declared),
+        label,
+        from: Some(from.clone()),
+        extra: Extra::new(),
+    })
+}
+
 impl Session {
     /// A new subgraph input made for the node input `to`: its type, and the label, widget, limits and
     /// value that input has now, so every call shows the same control and gives the same result.
@@ -557,62 +618,13 @@ impl Session {
     pub fn socket_for_input(&self, scope: &Scope, to: &InPortRef) -> Option<InterfacePort> {
         let doc = self.snapshot();
         let (specs, models) = self.sources();
-        let typer = Typer::new(&doc, specs, models);
-        let (node, spec) = typer.node_spec(scope, &to.node).ok()?;
-        let p = spec.input_port(&to.port).filter(|p| !p.const_only)?;
-        let bound = typer.typing(scope, &to.node).and_then(|t| {
-            let found = t.inputs.iter().find(|(n, _)| n == &p.name)?;
-            found.1.clone()
-        });
-        let typed = match node.inputs.get(&to.port) {
-            Some(Input::Const { value }) if !value.is_null() => Some(value.clone()),
-            _ => None,
-        };
-        let parts = Parts::of(node, p);
-        let (name, label) = match (&parts, to.port.variadic_index()) {
-            (Some(parts), Some(i)) => {
-                let name = parts.given_name(i).unwrap_or(parts.noun());
-                (port_ident(name), None)
-            }
-            _ => (port_ident(p.name.as_str()), p.label.clone()),
-        };
-        Some(InterfacePort {
-            name: PortName::new(name),
-            ty: bound.map_or_else(|| p.ty.clone(), TypeExpr::Concrete),
-            default: typed.or_else(|| p.default.clone()),
-            label,
-            widget: p.widget.as_ref().and_then(own_widget),
-            constraints: p.constraints.clone(),
-            group: None,
-            aliases: Vec::new(),
-            extra: Extra::new(),
-        })
+        for_input(&Typer::new(&doc, specs, models), scope, to)
     }
 
     /// A new subgraph output fed by the node output `from`, typed and labelled as it is.
     pub fn socket_for_output(&self, scope: &Scope, from: &OutPortRef) -> Option<SubgraphOutput> {
         let doc = self.snapshot();
         let (specs, models) = self.sources();
-        let typer = Typer::new(&doc, specs, models);
-        let bound = typer.output_type(scope, from).map(TypeExpr::Concrete);
-        let (declared, label) = if from.node.is_subgraph_inputs() {
-            let Scope::Subgraph(id) = scope else {
-                return None;
-            };
-            let sg = doc.subgraphs.get(id)?;
-            let i = sg.inputs.iter().find(|i| i.name == from.port)?;
-            (i.ty.clone(), i.label.clone())
-        } else {
-            let (_, spec) = typer.node_spec(scope, &from.node).ok()?;
-            let o = spec.outputs.iter().find(|o| o.name == from.port)?;
-            (o.ty.clone(), o.label.clone())
-        };
-        Some(SubgraphOutput {
-            name: PortName::new(port_ident(from.port.as_str())),
-            ty: bound.unwrap_or(declared),
-            label,
-            from: Some(from.clone()),
-            extra: Extra::new(),
-        })
+        for_output(&Typer::new(&doc, specs, models), scope, from)
     }
 }

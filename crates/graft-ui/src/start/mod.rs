@@ -5,11 +5,15 @@ mod cards;
 mod faces;
 mod first;
 mod recent;
+pub(crate) mod save_template;
 mod screen;
 mod sections;
 pub(crate) mod templates;
 #[cfg(test)]
 mod tests;
+pub(crate) mod yours;
+#[cfg(test)]
+mod yours_tests;
 
 pub use recent::{Recent, RecentStore};
 pub use screen::{StartEvent, StartScreen};

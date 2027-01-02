@@ -1,12 +1,16 @@
 //! The Templates panel: the starter templates and the shipped examples in one folded group for each model family,
 //! the technical tests last, with one search. Opening one makes a new workflow.
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use graft_core::templates::own::{Own, OwnList};
 use graft_tokens as tk;
-use std::path::PathBuf;
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use super::families;
@@ -18,13 +22,21 @@ use crate::icons::Icon;
 use crate::panels::PanelKind;
 use crate::popup::{self, Item};
 use crate::rows;
-use crate::start::templates::{Template, templates};
+use crate::start::templates::{Template, needs_of, templates};
+use crate::start::yours::{self, Yours};
+use crate::theme::{self, StyledExt};
 use crate::widgets::message;
+
+/// The group of the user's own templates, the first one.
+const YOURS: &str = "Yours";
 
 /// What is selected: a template by name, or an example by its file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Pick {
     Group(&'static str),
+    /// One of the user's own, by its file; or a file there that is none.
+    Own(PathBuf),
+    Broken(PathBuf),
     Template(String),
     Example(PathBuf),
 }
@@ -66,7 +78,10 @@ pub struct TemplatesPanel {
     bridge: Entity<EngineBridge>,
     graph: Entity<CanvasView>,
     templates: Vec<Template>,
+    yours: Entity<Yours>,
     examples: Vec<Example>,
+    /// Where the selected row was drawn: the menu of the keyboard opens there.
+    row_at: Rc<Cell<Point<Pixels>>>,
     folds: Folds,
     /// The title of the workflow on screen, and the group held open for it.
     current: String,
@@ -89,10 +104,17 @@ impl TemplatesPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         let ui_dir = bridge.read(cx).engine().map(|e| e.config.ui_folder());
+        let yours = yours::of(&bridge, cx);
+        let follow = cx.observe(&yours, |this: &mut Self, _, cx| {
+            this.show_current(cx);
+            cx.notify();
+        });
         let mut panel = Self {
             focus: cx.focus_handle(),
             bridge,
             graph,
+            yours,
+            row_at: Rc::default(),
             templates: templates(),
             examples: Vec::new(),
             folds: Folds::load(ui_dir),
@@ -103,7 +125,7 @@ impl TemplatesPanel {
             selected: None,
             opened: None,
             scroll: UniformListScrollHandle::new(),
-            subscriptions: Vec::new(),
+            subscriptions: vec![follow],
         };
         panel.reload(cx);
         panel
@@ -126,21 +148,44 @@ impl TemplatesPanel {
         .detach();
     }
 
-    fn lines(&self) -> Vec<Line> {
-        let open = |group: &str| self.shown == Some(group) || self.folds.is_open(group, false);
-        list(&self.examples, &self.templates, &open, &self.query)
+    fn lines(&self, cx: &App) -> Vec<Line> {
+        // Graft's groups begin folded, the user's own open.
+        let open =
+            |group: &str| self.shown == Some(group) || self.folds.is_open(group, group == YOURS);
+        self.every_line(&open, &self.query, cx)
+    }
+
+    fn every_line(&self, open: &dyn Fn(&str) -> bool, query: &str, cx: &App) -> Vec<Line> {
+        let mut lines = own_lines(self.yours.read(cx).list(), open, query);
+        lines.extend(list(&self.examples, &self.templates, open, query));
+        lines
+    }
+
+    fn own(&self, path: &Path, cx: &App) -> Option<Own> {
+        let list = self.yours.read(cx).list();
+        list.templates.iter().find(|t| t.path == path).cloned()
+    }
+
+    /// What the list shows.
+    #[cfg(test)]
+    pub(crate) fn rows(&self, cx: &App) -> Vec<String> {
+        let text = |line: Line| match line {
+            Line::Heading { group, count, .. } => format!("{group} ({count})"),
+            Line::Entry { title, .. } => title,
+        };
+        self.lines(cx).into_iter().map(text).collect()
     }
 
     /// The titles of the groups that are open.
     #[cfg(test)]
-    pub fn open_groups(&self) -> Vec<&'static str> {
+    pub fn open_groups(&self, cx: &App) -> Vec<&'static str> {
         let open = |l: Line| match l {
             Line::Heading {
                 group, open: true, ..
             } => Some(group),
             _ => None,
         };
-        self.lines().into_iter().filter_map(open).collect()
+        self.lines(cx).into_iter().filter_map(open).collect()
     }
 
     /// Fold or unfold a group. A search shows all it finds, so it leaves the folds alone.
@@ -165,7 +210,7 @@ impl TemplatesPanel {
     }
 
     fn show_current(&mut self, cx: &mut Context<Self>) {
-        let all = list(&self.examples, &self.templates, &|_| true, "");
+        let all = self.every_line(&|_| true, "", cx);
         let mut group = None;
         let mut found = None;
         for line in all {
@@ -186,7 +231,7 @@ impl TemplatesPanel {
         self.selected = found;
         if self.query.trim().is_empty() {
             let at = |l: &Line| matches!(l, Line::Entry { pick, .. } if Some(pick) == self.selected.as_ref());
-            if let Some(ix) = self.lines().iter().position(at) {
+            if let Some(ix) = self.lines(cx).iter().position(at) {
                 self.scroll.scroll_to_item(ix, ScrollStrategy::Center);
             }
         }
@@ -194,7 +239,7 @@ impl TemplatesPanel {
 
     /// Move the selection by one line (arrow keys).
     fn step(&mut self, by: isize, cx: &mut Context<Self>) {
-        let picks: Vec<Pick> = self.lines().iter().map(Line::pick).collect();
+        let picks: Vec<Pick> = self.lines(cx).iter().map(Line::pick).collect();
         let at = picks.iter().position(|p| Some(p) == self.selected.as_ref());
         let last = picks.len().saturating_sub(1);
         let next = at.map_or(0, |at| at.saturating_add_signed(by).min(last));
@@ -207,7 +252,7 @@ impl TemplatesPanel {
 
     /// Right and Left, as in every tree.
     fn turn(&mut self, key: &str, cx: &mut Context<Self>) {
-        let lines = self.lines();
+        let lines = self.lines(cx);
         let at = lines.iter().position(|l| Some(l.pick()) == self.selected);
         let Some(at) = at else { return };
         match (rows::turn(key, lines[at].open()), &lines[at]) {
@@ -248,6 +293,24 @@ impl TemplatesPanel {
     fn open(&mut self, pick: &Pick, preview: bool, window: &mut Window, cx: &mut Context<Self>) {
         let made = match pick {
             Pick::Group(_) => return,
+            Pick::Own(path) => {
+                if let Some(own) = self.own(path, cx) {
+                    let yours = self.yours.clone();
+                    // After this update: what opens it reads this panel's list.
+                    window.defer(cx, move |window, cx| {
+                        yours::open(&yours, &own, preview, window, cx)
+                    });
+                }
+                return;
+            }
+            Pick::Broken(path) => {
+                let list = self.yours.read(cx).list().clone();
+                if let Some(b) = list.broken.iter().find(|b| b.path == *path) {
+                    let text = format!("“{}” is no template Graft can read: {}", b.title, b.why);
+                    self.graph.update(cx, |g, cx| g.tell(text, cx));
+                }
+                return;
+            }
             Pick::Template(name) => self.templates.iter().find(|t| t.name == *name).map(|t| {
                 let engine = self.bridge.read(cx).engine();
                 let models = engine
@@ -279,6 +342,57 @@ impl TemplatesPanel {
             }),
             None => {}
         }
+    }
+
+    /// The right-click menu of a row.
+    fn menu(&self, pick: &Pick, cx: &mut Context<Self>) -> Vec<Item> {
+        let (me, it) = (cx.entity(), pick.clone());
+        let open = move |window: &mut Window, cx: &mut App| {
+            me.update(cx, |this, cx| this.open(&it, false, window, cx))
+        };
+        match pick {
+            Pick::Group(_) => Vec::new(),
+            Pick::Own(path) => match self.own(path, cx) {
+                Some(own) => yours::menu(&self.yours, &own, open),
+                None => Vec::new(),
+            },
+            Pick::Broken(path) => {
+                let title = graft_types::docfile::stem(path).unwrap_or_default();
+                yours::file_items(&self.yours, path, &title)
+            }
+            Pick::Template(_) | Pick::Example(_) => {
+                vec![Item::new("New Workflow from Template", open)]
+            }
+        }
+    }
+
+    /// The keys of the user's own. False for one that is not about the selected row.
+    fn own_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(pick) = self.selected.clone() else {
+            return false;
+        };
+        let (key, shift) = (e.keystroke.key.as_str(), e.keystroke.modifiers.shift);
+        if key == "menu" || (key == "f10" && shift) {
+            let items = self.menu(&pick, cx);
+            if !items.is_empty() {
+                popup::open(items, self.row_at.get(), window, cx);
+            }
+            return true;
+        }
+        let yours = self.yours.clone();
+        match (key, &pick) {
+            ("f2", Pick::Own(path)) => {
+                if let Some(own) = self.own(path, cx) {
+                    yours::details(&yours, &own, window, cx);
+                }
+            }
+            ("delete", Pick::Own(path) | Pick::Broken(path)) => {
+                let title = graft_types::docfile::stem(path).unwrap_or_default();
+                yours::ask_trash(&yours, path, &title, window, cx);
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// Escape: the search is cleared; with nothing in it the key goes on.
@@ -315,9 +429,19 @@ impl TemplatesPanel {
         let right = pick.clone();
         let quiet = self.opened.as_ref() == Some(&pick);
         let marked = self.selected.as_ref() == Some(&pick);
+        let (glyph, at) = (
+            match &pick {
+                Pick::Broken(_) => Icon::Warning,
+                _ => Icon::Star,
+            },
+            self.row_at.clone(),
+        );
         let row = rows::tree_item(rows::row(("template", ix), marked), 1, None)
             .aria_selected(marked)
-            .child(rows::glyph(Icon::Star))
+            .when(marked, |row| {
+                row.on_prepaint(move |b, _, _| at.set(b.bottom_left()))
+            })
+            .child(rows::glyph(glyph))
             // The end tells titles of one family apart, so the middle goes.
             .child(rows::name(title).text_ellipsis_middle())
             .when(!quiet, |row| {
@@ -343,11 +467,7 @@ impl TemplatesPanel {
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
                     this.selected = Some(right.clone());
                     cx.notify();
-                    let (me, pick) = (cx.entity(), right.clone());
-                    let open = Item::new("New Workflow from Template", move |window, cx| {
-                        me.update(cx, |this, cx| this.open(&pick, false, window, cx))
-                    });
-                    popup::open(vec![open], e.position, window, cx);
+                    popup::open(this.menu(&right, cx), e.position, window, cx);
                 }),
             );
         rows::inside(1, row).into_any_element()
@@ -357,7 +477,23 @@ impl TemplatesPanel {
 impl Render for TemplatesPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let search = self.search_state(window, cx);
-        let count = self.lines().len();
+        let count = self.lines(cx).len();
+        // While there are none: how to have some.
+        let how = (self.yours.read(cx).is_empty() && self.query.trim().is_empty()).then(|| {
+            const HOW: &str =
+                "Right-click a workflow and choose Save as Template… to have your own here.";
+            div()
+                .id("templates-how")
+                .debug_selector(|| "templates-how".into())
+                .role(Role::Note)
+                .aria_label(HOW)
+                .flex_none()
+                .px(theme::px_space(tk::Space::M))
+                .pb(theme::px_space(tk::Space::S))
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(HOW)
+        });
         let list = if count == 0 {
             let text = message(
                 Icon::Search,
@@ -370,7 +506,7 @@ impl Render for TemplatesPanel {
                 "templates-list",
                 count,
                 cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
-                    let lines = this.lines().into_iter().enumerate();
+                    let lines = this.lines(cx).into_iter().enumerate();
                     let shown = lines.skip(range.start).take(range.len());
                     shown
                         .map(|(ix, line)| this.line(ix, line, cx))
@@ -400,7 +536,7 @@ impl Render for TemplatesPanel {
                     "enter" => match this.selected.clone() {
                         Some(Pick::Group(group)) => {
                             let open = this
-                                .lines()
+                                .lines(cx)
                                 .iter()
                                 .any(|l| l.pick() == Pick::Group(group) && l.open() == Some(true));
                             this.fold(group, open, cx);
@@ -410,11 +546,13 @@ impl Render for TemplatesPanel {
                     },
                     // In the search they move the cursor.
                     key @ ("left" | "right") if this.focus.is_focused(window) => this.turn(key, cx),
+                    _ if this.focus.is_focused(window) && this.own_key(e, window, cx) => {}
                     _ => return,
                 }
                 cx.stop_propagation();
             }))
             .child(rows::search(&search))
+            .children(how)
             .child(list)
     }
 }
@@ -439,6 +577,46 @@ impl Panel for TemplatesPanel {
     fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         PanelKind::Templates.title()
     }
+}
+
+/// The user's own templates, the newest first, and the files there that are none. Nothing while there are none.
+fn own_lines(own: &OwnList, is_open: &dyn Fn(&str) -> bool, query: &str) -> Vec<Line> {
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let all = words.join(" ") == YOURS.to_lowercase();
+    let found = |text: &str| all || words.iter().all(|w| text.contains(w));
+    let templates = own.templates.iter().filter(|t| found(&yours::words(t)));
+    let templates = templates.map(|t| {
+        let needs = match needs_of(&t.models).as_slice() {
+            [] => String::new(),
+            needs => format!("Needs: {}", needs.join(", ")),
+        };
+        Line::Entry {
+            pick: Pick::Own(t.path.clone()),
+            title: t.title.clone(),
+            about: match about(&t.description, &needs) {
+                text if text.is_empty() => t.title.clone(),
+                text => text,
+            },
+        }
+    });
+    let broken = own.broken.iter().filter(|b| found(&b.title.to_lowercase()));
+    let broken = broken.map(|b| Line::Entry {
+        pick: Pick::Broken(b.path.clone()),
+        title: b.title.clone(),
+        about: format!("Graft cannot read this file: {}", b.why),
+    });
+    let entries: Vec<Line> = templates.chain(broken).collect();
+    if entries.is_empty() {
+        return Vec::new();
+    }
+    let open = !words.is_empty() || is_open(YOURS);
+    let mut lines = vec![Line::Heading {
+        group: YOURS,
+        count: entries.len(),
+        open,
+    }];
+    lines.extend(entries.into_iter().filter(|_| open));
+    lines
 }
 
 /// The groups by model family, the technical tests last; templates and examples of a family stand together, by

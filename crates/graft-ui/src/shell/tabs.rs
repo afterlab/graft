@@ -104,9 +104,15 @@ impl Shell {
     ) {
         let (doc, name) = ((*a.graph).clone(), a.name.clone());
         if a.preview {
-            return self.preview(window, cx, |c, cx| {
+            let list = window.focused(cx);
+            self.preview(window, cx, |c, cx| {
                 c.preview_workflow(doc, None, Some(name), cx)
             });
+            // Looking through the list leaves the keyboard there, as in the tree of workflows.
+            if let Some(list) = list {
+                window.focus(&list, cx);
+            }
+            return;
         }
         self.show_canvas(window, cx);
         self.graph_do(cx, |c, cx| {
@@ -164,6 +170,65 @@ impl Shell {
         }
         self.show_canvas(window, cx);
         self.graph_do(cx, |c, cx| c.duplicate_workflow(uid, cx));
+    }
+
+    /// Save as Template…: asks for the name, over the window. The workflow stays as it is.
+    pub(crate) fn save_as_template(
+        &mut self,
+        uid: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let graph = self.panels.graph().clone();
+        let Some(mut source) = graph.update(cx, |c, cx| c.for_template(uid, cx)) else {
+            return;
+        };
+        let path = self.path_of(uid, cx);
+        source.picture = source
+            .picture
+            .or_else(|| self.last_picture(path.as_deref()?, cx));
+        self.ask_template(source, window, cx);
+    }
+
+    fn save_file_as_template(
+        &mut self,
+        path: &std::path::Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let graph = self.panels.graph().clone();
+        match graph.update(cx, |c, cx| c.file_for_template(path, cx)) {
+            Ok(mut source) => {
+                source.picture = source.picture.or_else(|| self.last_picture(path, cx));
+                self.ask_template(source, window, cx);
+            }
+            Err(e) => self.failed("Could not read the workflow", &e, cx),
+        }
+    }
+
+    fn ask_template(
+        &mut self,
+        source: crate::canvas::TemplateSource,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let yours = crate::start::yours::of(&self.bridge, cx);
+        // After this update: the dialog takes the keyboard from what has it then.
+        window.defer(cx, move |window, cx| {
+            crate::start::save_template::ask(&yours, source, window, cx)
+        });
+    }
+
+    /// The picture the last run of the workflow at `path` made, as the Start page shows it.
+    fn last_picture(&self, path: &std::path::Path, cx: &App) -> Option<std::path::PathBuf> {
+        let path = graft_types::docfile::canonical(path);
+        let recent = self
+            .start
+            .read(cx)
+            .recent()
+            .iter()
+            .find(|r| r.path == path)?;
+        recent.picture.clone().filter(|p| p.is_file())
     }
 
     fn path_of(&self, uid: u64, cx: &App) -> Option<std::path::PathBuf> {
@@ -271,6 +336,12 @@ impl Shell {
             item("Duplicate", &actions::DuplicateWorkflow, |s, uid, w, cx| {
                 s.duplicate_tab(uid, w, cx)
             }),
+            item(
+                "Save as Template…",
+                &actions::SaveAsTemplate,
+                |s, uid, w, cx| s.save_as_template(uid, w, cx),
+            )
+            .enabled(self.bridge.read(cx).engine().is_some()),
         ]
     }
 
@@ -341,6 +412,17 @@ impl Shell {
                 this.duplicate_tab(on_screen(this, cx), w, cx)
             }),
         )
+        .on_action(
+            cx.listener(move |this, _: &actions::SaveAsTemplate, w, cx| {
+                let uid = on_screen(this, cx);
+                if PageKind::of(uid).is_none() && !this.start_open {
+                    this.save_as_template(uid, w, cx)
+                }
+            }),
+        )
+        .on_action(cx.listener(|this, a: &actions::SaveFileAsTemplate, w, cx| {
+            this.save_file_as_template(&a.path, w, cx)
+        }))
         .on_action(
             cx.listener(move |this, _: &actions::CopyWorkflowPath, _, cx| {
                 this.copy_tab_path(on_screen(this, cx), cx)
@@ -513,7 +595,8 @@ impl Shell {
                         .flex()
                         .flex_col()
                         .child(card)
-                        .child(crate::pick_list::scrollbar(&s.scroll)),
+                        .child(crate::pick_list::scrollbar(&s.scroll))
+                        .child(crate::tip::modal("switcher-mark")),
                 )
                 .into_any_element(),
         )

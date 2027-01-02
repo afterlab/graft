@@ -1,7 +1,10 @@
 //! The starter graphs shipped with Graft (`assets/templates/`, embedded): the Templates panel and the start screen
-//! show them, an agent opens them with `open_template`.
+//! show them, an agent opens them with `open_template`. The user's own are in [`own`].
 
-use graft_graph::{GraphDoc, Input};
+pub mod own;
+
+use graft_graph::{GraphDoc, Input, Node, Scope};
+use own::Own;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -43,45 +46,93 @@ pub fn templates() -> Vec<Template> {
 /// The templates that fit the words of `query`, the best first: a word counts most in the name or the title, less
 /// in the tags and least in the description. All of them for an empty query.
 pub fn search<'a>(templates: &'a [Template], query: &str) -> Vec<&'a Template> {
+    let found = search_all(&[], templates, query).into_iter();
+    found
+        .filter_map(|hit| match hit {
+            Hit::Shipped(t) => Some(t),
+            Hit::Own(_) => None,
+        })
+        .collect()
+}
+
+fn words_of(query: &str) -> Vec<&str> {
+    let words = query.split(|c: char| !c.is_alphanumeric());
+    words.filter(|w| !w.is_empty()).collect()
+}
+
+/// One that [`search_all`] found: one of the user's own, or one Graft ships.
+#[derive(Clone, Copy, Debug)]
+pub enum Hit<'a> {
+    Own(&'a Own),
+    Shipped(&'a Template),
+}
+
+/// [`search`] through the user's own templates as well; where two fit alike, the user's own comes first.
+pub fn search_all<'a>(own: &'a [Own], shipped: &'a [Template], query: &str) -> Vec<Hit<'a>> {
     let query = query.to_lowercase();
-    let words: Vec<&str> = query
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    if words.is_empty() {
-        return templates.iter().collect();
-    }
-    let mut found: Vec<(usize, &Template)> = templates
+    let words = words_of(&query);
+    let score = |weight: &dyn Fn(&str) -> usize| words.iter().map(|w| weight(w)).sum::<usize>();
+    let own = own.iter().map(|t| (score(&|w| t.weight(w)), Hit::Own(t)));
+    let shipped = shipped
         .iter()
-        .map(|t| (words.iter().map(|w| t.weight(w)).sum(), t))
-        .filter(|(score, _)| *score > 0)
+        .map(|t| (score(&|w| t.weight(w)), Hit::Shipped(t)));
+    let mut found: Vec<(usize, Hit)> = own
+        .chain(shipped)
+        .filter(|(score, _)| words.is_empty() || *score > 0)
         .collect();
-    // Stable: equal ones stay in the order of their names.
     found.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-    found.into_iter().map(|(_, t)| t).collect()
+    found.into_iter().map(|(_, hit)| hit).collect()
+}
+
+/// How much a word of a search counts: most in a name, less in a tag and least in the description.
+fn matches(
+    word: &str,
+    names: &[&str],
+    mut tags: impl Iterator<Item = String>,
+    description: &str,
+) -> usize {
+    let has = |text: &str| text.to_lowercase().contains(word);
+    if names.iter().any(|n| has(n)) {
+        4
+    } else if tags.any(|t| has(&t)) {
+        2
+    } else {
+        usize::from(has(description))
+    }
+}
+
+/// The models the nodes of these scopes name, each once, and the names of their files.
+fn models_of(
+    graph: &GraphDoc,
+    scopes: impl Iterator<Item = Scope>,
+) -> (Vec<TemplateModel>, Vec<String>) {
+    let (mut models, mut files) = (Vec::new(), Vec::new());
+    let nodes = scopes.filter_map(|s| graph.scope_nodes(&s));
+    for node in nodes.flat_map(|nodes| nodes.values()) {
+        for (_, input) in &node.inputs {
+            let Input::Const { value } = input else {
+                continue;
+            };
+            let text = |key| value.get(key).and_then(Value::as_str).map(str::to_owned);
+            let (Some(kind), Some(_)) = (text("kind"), value.get("name")) else {
+                continue;
+            };
+            let model = TemplateModel {
+                kind,
+                arch: text("arch"),
+            };
+            if !models.contains(&model) {
+                models.push(model);
+            }
+            files.extend(text("name").filter(|n| n != "*" && !files.contains(n)));
+        }
+    }
+    (models, files)
 }
 
 impl Template {
     fn new(name: &str, graph: GraphDoc) -> Self {
-        let mut models = Vec::new();
-        for node in graph.nodes.values() {
-            for (_, input) in &node.inputs {
-                let Input::Const { value } = input else {
-                    continue;
-                };
-                let text = |key| value.get(key).and_then(Value::as_str).map(str::to_owned);
-                let (Some(kind), Some(_)) = (text("kind"), value.get("name")) else {
-                    continue;
-                };
-                let model = TemplateModel {
-                    kind,
-                    arch: text("arch"),
-                };
-                if !models.contains(&model) {
-                    models.push(model);
-                }
-            }
-        }
+        let (models, _) = models_of(&graph, [Scope::Root].into_iter());
         Self {
             name: name.to_owned(),
             title: graph.meta.title.clone(),
@@ -93,14 +144,8 @@ impl Template {
     }
 
     fn weight(&self, word: &str) -> usize {
-        let has = |text: &str| text.to_lowercase().contains(word);
-        if has(&self.name) || has(&self.title) {
-            4
-        } else if self.tags.iter().any(|t| has(t)) {
-            2
-        } else {
-            usize::from(has(&self.description))
-        }
+        let names = [self.name.as_str(), &self.title];
+        matches(word, &names, self.tags.iter().cloned(), &self.description)
     }
 
     /// A new document from the template: a fresh id, and the files it starts with where they are. The model inputs
@@ -118,19 +163,32 @@ impl Template {
 /// has no folder yet, so a relative path would point into the inputs folder, where nobody put them: they become the
 /// files themselves.
 pub(crate) fn anchor_inputs(graph: &mut GraphDoc, examples: &Path) {
-    graft_graph::for_each_node_mut(&mut graph.nodes, |_, node| {
+    let anchor = |node: &mut Node| {
         for (_, input) in node.inputs.iter_mut() {
-            if let Input::Const { value } = input
-                && let Some(Value::String(path)) = value.get_mut("path")
-                && Path::new(&*path).is_relative()
-            {
-                let file = examples.join(&*path);
-                if file.is_file() {
-                    *path = file.to_string_lossy().into_owned();
+            let Input::Const { value } = input else {
+                continue;
+            };
+            // An input can hold a list of files.
+            let all = match value {
+                Value::Array(all) => all.as_mut_slice(),
+                one => std::slice::from_mut(one),
+            };
+            for value in all {
+                if let Some(Value::String(path)) = value.get_mut("path")
+                    && Path::new(&*path).is_relative()
+                {
+                    let file = examples.join(&*path);
+                    if file.is_file() {
+                        *path = file.to_string_lossy().into_owned();
+                    }
                 }
             }
         }
-    });
+    };
+    let inside = graph.subgraphs.values_mut().map(|s| &mut s.nodes);
+    for nodes in std::iter::once(&mut graph.nodes).chain(inside) {
+        graft_graph::for_each_node_mut(nodes, |_, node| anchor(node));
+    }
 }
 
 /// The folder of shipped example workflows: beside the Python root `GRAFT_PYTHON_ROOT` names, beside the

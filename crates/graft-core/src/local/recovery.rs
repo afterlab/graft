@@ -4,7 +4,7 @@
 
 use super::{LocalEngine, docs::DocEntry};
 use crate::{
-    CoreError, DocId, EngineEvent, Result,
+    CoreError, DocId, EngineEvent, PutAway, Result,
     util::{io_err, lock, other, rfc3339_now, write_atomic},
 };
 use graft_graph::{GraphDoc, Revision};
@@ -127,14 +127,16 @@ impl LocalEngine {
     }
 
     /// Brings the recovery file up to date while the document is held.
-    fn keep_now(&self, id: &DocId, entry: &mut DocEntry) {
+    fn keep_now(&self, id: &DocId, entry: &mut DocEntry) -> io::Result<()> {
         let Some(copy) = self.copy_of(id, entry) else {
-            return;
+            return Ok(());
         };
-        match copy.write(&self.recovery_path(id)) {
+        let written = copy.write(&self.recovery_path(id));
+        match &written {
             Ok(()) => entry.recovery = Some(copy.state),
             Err(e) => tracing::warn!("recovery: {}: {e}", id.0),
         }
+        written
     }
 
     /// Writes a copy beside the recovery file, which it becomes unless the document was saved, given up or closed
@@ -179,12 +181,35 @@ impl LocalEngine {
             let unknown = || CoreError::UnknownDocument { doc: doc.clone() };
             let entry = table.docs.get_mut(doc).ok_or_else(unknown)?;
             // The last chance: nothing may come between this copy and the end of the document.
-            self.keep_now(doc, entry);
+            let _ = self.keep_now(doc, entry);
             table.remove(doc);
         }
         self.hub
             .publish(EngineEvent::DocClosed { doc: doc.clone() });
         Ok(())
+    }
+
+    /// [`crate::EngineApi::put_away`]: closes a document somebody else than its user lets go of. What is not saved stays in
+    /// its recovery file, and when that cannot be written the document stays open.
+    pub(super) fn close_and_keep(&self, doc: &DocId) -> Result<PutAway> {
+        let kept = {
+            let mut table = lock(&self.docs);
+            let unknown = || CoreError::UnknownDocument { doc: doc.clone() };
+            let entry = table.docs.get_mut(doc).ok_or_else(unknown)?;
+            self.keep_now(doc, entry).map_err(|e| {
+                other(format!(
+                    "{} has unsaved changes that could not be kept, so it stays open: {e}",
+                    entry.title()
+                ))
+            })?;
+            let kept = entry.session.is_dirty() && self.recovery_path(doc).is_file();
+            table.remove(doc);
+            kept
+        };
+        lock(&self.drawn).retain(|(d, _), _| d != doc);
+        self.hub
+            .publish(EngineEvent::DocClosed { doc: doc.clone() });
+        Ok(PutAway { kept })
     }
 
     /// Recovery files of earlier sessions, the newest first (files of documents open now are left out). One that
@@ -256,7 +281,7 @@ impl LocalEngine {
         session.mark_unsaved();
         let mut entry = DocEntry::new(session);
         entry.recovery = current.then(|| entry.state());
-        self.keep_now(&doc, &mut entry);
+        let _ = self.keep_now(&doc, &mut entry);
         self.insert_entry(doc.clone(), entry);
         Ok(doc)
     }

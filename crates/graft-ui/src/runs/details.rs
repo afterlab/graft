@@ -100,7 +100,7 @@ fn lane(name: Div, track: Div, end: Div) -> Div {
 fn bar_ink(node: &PastNode, slowest: bool) -> ColorRole {
     match node.state.as_str() {
         "failed" => ColorRole::Error,
-        "cancelled" | "not run" => ColorRole::Faint,
+        "cancelled" | "held" | "not run" => ColorRole::Faint,
         "done" if !slowest => ColorRole::Muted,
         _ => ColorRole::AccentHover,
     }
@@ -114,7 +114,13 @@ struct RunCell {
 }
 
 /// Its number with the mark of its state; one that ended well has the number alone.
-fn run_cell(run: &RunCell, current: bool, cx: &Context<QueuePanel>) -> Stateful<Div> {
+/// `given`: the values that set it apart.
+fn run_cell(
+    run: &RunCell,
+    current: bool,
+    given: Option<String>,
+    cx: &Context<QueuePanel>,
+) -> Stateful<Div> {
     let id = run.id.clone();
     let (glyph, ink) = mark(run.status);
     let words = match run.status {
@@ -126,7 +132,13 @@ fn run_cell(run: &RunCell, current: bool, cx: &Context<QueuePanel>) -> Stateful<
     let button = SharedString::from(format!("run-{}", run.id.0));
     text_button(button, run.index.to_string(), current, true)
         .w(px_size(Size::QueueRunCell))
-        .aria_label(format!("Run {}, {words}", run.index))
+        .aria_label(match &given {
+            Some(given) => format!("Run {}, {words}, with {given}", run.index),
+            None => format!("Run {}, {words}", run.index),
+        })
+        .when_some(given, |b, given| {
+            b.tooltip(move |window, cx| popup::tooltip(given.clone(), window, cx))
+        })
         .when(run.status == "queued", |b| {
             b.text_color(theme::color(ColorRole::Faint))
         })
@@ -286,7 +298,9 @@ impl QueuePanel {
                             .gap(px_space(Space::Xs))
                             .child(icon(glyph, Size::IconSmall, ink))
                             .child(muted(facts.join(" · "))),
-                    ),
+                    )
+                    // What set this run apart from the others of its batch.
+                    .children(self.given_to(&JobId(past.id.clone()), cx).map(muted)),
             )
             .children(act)
     }
@@ -413,14 +427,17 @@ impl QueuePanel {
         let list = uniform_list(
             "batch-runs",
             lines,
-            cx.processor(move |_, range: std::ops::Range<usize>, _, cx| {
+            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
                 let line = |at: usize| {
                     let cells = runs.iter().skip(at * across).take(across);
                     div()
                         .h(rows::height())
                         .flex()
                         .items_center()
-                        .children(cells.map(|run| run_cell(run, run.id.0 == current, cx)))
+                        .children(cells.map(|run| {
+                            let given = this.given_to(&run.id, cx);
+                            run_cell(run, run.id.0 == current, given, cx)
+                        }))
                 };
                 range.map(line).collect::<Vec<_>>()
             }),
@@ -750,13 +767,18 @@ fn timeline(
                 duration_text(ms),
                 duration_text(start)
             ),
-            _ => format!("{}: {}", node.title, node.state),
+            _ => match &node.held {
+                Some(why) => format!("{}: held. {why}", node.title),
+                None => format!("{}: {}", node.title, node.state),
+            },
         };
         let (id, path) = (JobId(past.id.clone()), node.node.clone());
         let end = div().text_color(theme::color(ink)).child(end);
         nodes = nodes.child(
             lane(name, lines(false).children(bar), end)
                 .id(("timeline", i))
+                .role(Role::ListItem)
+                .aria_label(tip.clone())
                 .debug_selector(move || format!("timeline-{i}"))
                 .cursor_pointer()
                 .hover(|s| {

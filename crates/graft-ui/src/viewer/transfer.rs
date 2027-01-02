@@ -4,6 +4,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use graft_engine::records::Records;
+
 use super::item;
 
 /// One output that arrived: its file before and after, and every file of it.
@@ -26,12 +28,12 @@ fn name_of(path: &Path) -> String {
 }
 
 /// Where every file of the output at `path` goes, the output first.
-fn plan(path: &Path, dir: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+fn plan(records: Option<&Records>, path: &Path, dir: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let sidecar = item::sidecar_of(path);
     let mut files = vec![path.to_path_buf()];
-    if sidecar.exists() {
+    if item::is_output(records, path) {
         files.extend(item::output_files(path).into_iter().filter(|p| p.is_file()));
-        files.push(sidecar.clone());
+        files.extend(Some(sidecar.clone()).filter(|p| p.exists()));
     }
     // A saved material is a folder of its own.
     let dir = match path.parent().and_then(Path::file_name) {
@@ -86,7 +88,7 @@ fn move_one(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// All files of one output, or none of them.
-fn send_one(path: &Path, dir: &Path, moves: bool) -> Result<Sent, String> {
+fn send_one(records: Option<&Records>, path: &Path, dir: &Path, moves: bool) -> Result<Sent, String> {
     if !path.is_file() {
         return Err("it is no longer there".into());
     }
@@ -94,7 +96,7 @@ fn send_one(path: &Path, dir: &Path, moves: bool) -> Result<Sent, String> {
     if moves && path.parent().and_then(real) == real(dir) {
         return Err("it is in that folder already".into());
     }
-    let files = plan(path, dir)?;
+    let files = plan(records, path, dir)?;
     let folder = files[0].1.parent().unwrap_or(dir);
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     for (n, (from, to)) in files.iter().enumerate() {
@@ -114,14 +116,17 @@ fn send_one(path: &Path, dir: &Path, moves: bool) -> Result<Sent, String> {
         // Only when nothing of the person's own lies in it.
         let _ = std::fs::remove_dir(folder);
     }
+    if let Some(records) = records {
+        records.sent(path, &files[0].1, moves);
+    }
     Ok(Sent { from: path.to_path_buf(), to: files[0].1.clone(), files })
 }
 
 /// Sends `paths` into `dir`. Off the UI thread.
-pub fn send(paths: &[PathBuf], dir: &Path, moves: bool) -> Outcome {
+pub fn send(records: Option<&Records>, paths: &[PathBuf], dir: &Path, moves: bool) -> Outcome {
     let mut outcome = Outcome::default();
     for path in paths {
-        match send_one(path, dir, moves) {
+        match send_one(records, path, dir, moves) {
             Ok(sent) => outcome.sent.push(sent),
             Err(why) => outcome.failed.push((name_of(path), why)),
         }
@@ -130,7 +135,7 @@ pub fn send(paths: &[PathBuf], dir: &Path, moves: bool) -> Outcome {
 }
 
 /// Moves them back to where they were; those that could not go back are named.
-pub fn take_back(sent: &[Sent]) -> Outcome {
+pub fn take_back(records: Option<&Records>, sent: &[Sent]) -> Outcome {
     let mut outcome = Outcome::default();
     for s in sent {
         let back = || -> io::Result<()> {
@@ -148,7 +153,12 @@ pub fn take_back(sent: &[Sent]) -> Outcome {
             Ok(())
         };
         match back() {
-            Ok(()) => outcome.sent.push(s.clone()),
+            Ok(()) => {
+                if let Some(records) = records {
+                    records.sent(&s.to, &s.from, true);
+                }
+                outcome.sent.push(s.clone());
+            }
             Err(e) => outcome.failed.push((name_of(&s.to), e.to_string())),
         }
     }
@@ -184,20 +194,20 @@ mod tests {
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(5000);
         std::fs::File::options().write(true).open(&a).unwrap().set_modified(old).unwrap();
 
-        let copied = send(std::slice::from_ref(&a), &to, false);
+        let copied = send(None, std::slice::from_ref(&a), &to, false);
         assert!(copied.failed.is_empty() && a.exists());
         assert_eq!(left(&to), ["a-2.png", "a-2.png.graft-manifest.json", "a.png"]);
         assert_eq!(std::fs::read(to.join("a.png")).unwrap(), b"old");
         let kept = std::fs::metadata(to.join("a-2.png")).unwrap().modified().unwrap();
         assert!(kept.duration_since(old).unwrap_or_default().as_secs() < 3, "it keeps its time");
 
-        let moved = send(std::slice::from_ref(&a), &to, true);
+        let moved = send(None, std::slice::from_ref(&a), &to, true);
         assert_eq!((moved.sent[0].to.clone(), left(&from).len()), (to.join("a-3.png"), 0));
-        assert!(take_back(&moved.sent).failed.is_empty());
+        assert!(take_back(None, &moved.sent).failed.is_empty());
         assert_eq!(left(&from), ["a.png", "a.png.graft-manifest.json"]);
         assert_eq!(left(&to).len(), 3);
         // Moving to where it is changes nothing.
-        assert_eq!(send(std::slice::from_ref(&a), &from, true).failed.len(), 1);
+        assert_eq!(send(None, std::slice::from_ref(&a), &from, true).failed.len(), 1);
         assert_eq!(left(&from).len(), 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -210,11 +220,11 @@ mod tests {
         for path in [&cup, &from.join("cup.mtl"), &item::sidecar_of(&cup), &to.join("cup.mtl")] {
             std::fs::write(path, b"x").unwrap();
         }
-        let refused = send(std::slice::from_ref(&cup), &to, true);
+        let refused = send(None, std::slice::from_ref(&cup), &to, true);
         assert!(refused.failed[0].1.contains("cup.mtl"), "{refused:?}");
         assert_eq!((left(&from).len(), left(&to).len()), (3, 1));
         std::fs::remove_file(to.join("cup.mtl")).unwrap();
-        assert_eq!(send(std::slice::from_ref(&cup), &to, true).sent.len(), 1);
+        assert_eq!(send(None, std::slice::from_ref(&cup), &to, true).sent.len(), 1);
         assert_eq!((left(&from).len(), left(&to).len()), (0, 3));
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -224,10 +234,10 @@ mod tests {
         let (dir, from, to) = dirs("material");
         let json = crate::media::material::load::tests::material(&from.join("brick"), "opengl", &[("ao", [200; 3])]);
         std::fs::write(item::sidecar_of(&json), b"{}").unwrap();
-        let moved = send(std::slice::from_ref(&json), &to, true);
+        let moved = send(None, std::slice::from_ref(&json), &to, true);
         assert!(moved.failed.is_empty() && !from.join("brick").exists(), "{moved:?}");
         assert!(crate::media::material::load::load(&to.join("brick/material.json")).is_ok());
-        assert!(take_back(&moved.sent).failed.is_empty() && json.exists());
+        assert!(take_back(None, &moved.sent).failed.is_empty() && json.exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

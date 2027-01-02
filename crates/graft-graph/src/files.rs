@@ -128,7 +128,7 @@ pub fn rewrite_ops(doc: &GraphDoc, changes: &[(FileSite, FileRef)]) -> Vec<EditO
 }
 
 /// The document leaves the folder `dir` its relative input files are named from: the ones that are there get their
-/// full path.
+/// full path, and so do the files of assets it brought along.
 pub fn name_inputs_in_full(
     doc: &mut GraphDoc,
     dir: &Path,
@@ -148,6 +148,20 @@ pub fn name_inputs_in_full(
         })
         .collect();
     rewrite_in_place(doc, &changes);
+    let brought = doc.assets.values_mut().flat_map(|a| &mut a.files);
+    for path in brought.filter_map(|f| f.path.as_mut()) {
+        let file = FileRef {
+            path: path.clone(),
+            sha256: None,
+        };
+        let full = file.resolve_in(dir);
+        if !FileRef::is_absolute_anywhere(path)
+            && full.is_file()
+            && let Some(full) = full.to_str()
+        {
+            *path = full.to_owned();
+        }
+    }
 }
 
 /// Applies the changes to a document directly (a copy written into a bundle).

@@ -237,7 +237,7 @@ impl LocalEngine {
             .upgrade()
             .ok_or_else(|| other("the engine is shutting down"))?;
         let mut wanted = graph.clone();
-        if let GraphSource::Graph { graph } = src
+        if let GraphSource::Graph { graph, .. } = src
             && !changes.instead.is_empty()
         {
             // Not with the files that are here in its inputs: another size was asked for.
@@ -657,7 +657,7 @@ impl LocalEngine {
             dir: dir.map(PathBuf::from),
             migrated: Vec::new(),
         };
-        let found = self.check(source, session).await?;
+        let found = self.problems(source, session).await?;
         let listed = |d: &Diagnostic| {
             let at = |scope: &Scope, node: &NodeId, port: &PortName| {
                 *scope == d.scope && Some(node) == d.node.as_ref() && Some(port) == d.port.as_ref()

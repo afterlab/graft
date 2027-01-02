@@ -34,14 +34,17 @@ const VALUE: usize = 32;
 pub fn icon(tool: &str) -> Icon {
     match tool {
         "search_nodes" | "describe_node" | "own_search" => Icon::Search,
-        "get_graph" | "view_workflow" | "own_read" => Icon::Eye,
-        "edit_graph" | "own_change" => Icon::Edit,
+        "get_graph" | "view_workflow" | "view_result" | "own_read" => Icon::Eye,
+        "edit_graph" | "edit_more" | "own_change" => Icon::Edit,
         "validate_graph" => Icon::Check,
         "set_selection" => Icon::Frame,
-        "list_models" | "download_models" | "prepare_workflow" => Icon::Models,
+        "list_models" | "import_model" | "download_models" | "prepare_workflow" => Icon::Models,
         "run" => Icon::Play,
         "open_template" => Icon::Star,
-        "tidy_workflow" => Icon::Grid,
+        "queue" => Icon::List,
+        "workflows" => Icon::FolderOpen,
+        "list_outputs" | "mark_outputs" => Icon::Image,
+        "tidy_workflow" | "edit_frames" => Icon::Grid,
         "list_assets" => Icon::Gallery,
         "edit_asset" => Icon::Edit,
         _ => Icon::Bolt,
@@ -59,9 +62,17 @@ pub fn line(tool: &ToolUse, names: &dyn Titles, again: bool) -> String {
         return match tool.name.as_str() {
             "prepare_workflow" => "Looked at what the workflow needs".into(),
             "download_models" => "Nothing was downloaded".into(),
+            "import_model" => "The model file was not added".into(),
             "run" => "Did not run".into(),
             "list_assets" => "Did not look at your assets".into(),
             "edit_asset" => "Left the asset as it is".into(),
+            "view_result" => "Did not look at the results".into(),
+            "memory" => "Left the memory as it is".into(),
+            "queue" => match arg(tool, "action") {
+                "cancel" => "Left your runs as they are".into(),
+                "first" => "Left the order as it is".into(),
+                _ => "Did not run".into(),
+            },
             _ => failed(tool, names),
         };
     }
@@ -160,21 +171,60 @@ fn running(tool: &ToolUse, names: &dyn Titles) -> String {
         "search_nodes" => "Looking for nodes".into(),
         "describe_node" => match arg(tool, "type") {
             "" => "Reading about a node".into(),
+            ty if ty.starts_with(SUBGRAPH) => "Reading about a subgraph".into(),
             ty => format!("Reading about {}", names.kind(ty)),
         },
         "get_graph" => "Reading the workflow".into(),
-        "edit_graph" => "Changing the workflow".into(),
+        "edit_graph" | "edit_more" if undoes(tool) => "Taking an edit back".into(),
+        "edit_graph" | "edit_more" if previews(tool) => "Trying a change".into(),
+        "edit_graph" | "edit_more" => "Changing the workflow".into(),
         "validate_graph" => "Checking it".into(),
         "set_selection" => "Selecting nodes".into(),
         "list_models" => "Looking at your models".into(),
+        "import_model" if starts(tool) => "Adding a model file".into(),
+        "import_model" => "Looking at a model file".into(),
         "download_models" => "Downloading a model".into(),
         "prepare_workflow" => "Looking at what the workflow needs".into(),
+        "run" if tests(tool) => "Testing the workflow".into(),
         "run" => "Running the workflow".into(),
         "open_template" => "Opening a template".into(),
         "tidy_workflow" => "Tidying the workflow".into(),
+        "edit_frames" => "Changing the frames".into(),
         "view_workflow" => "Looking at the workflow".into(),
         "list_assets" => "Looking at your assets".into(),
         "edit_asset" => "Changing your assets".into(),
+        "queue" => match arg(tool, "action") {
+            "wait" => "Waiting for the runs",
+            "log" => "Reading the log",
+            "retry" => "Starting runs again",
+            "first" => "Putting runs first",
+            "cancel" => "Stopping runs",
+            "pause" => "Pausing the queue",
+            "resume" => "Resuming the queue",
+            _ => "Looking at the runs",
+        }
+        .into(),
+        "view_result" => format!("Looking at {}", results(tool)),
+        "more_tools" => "Reading how a tool works".into(),
+        "workflows" => match arg(tool, "action") {
+            "tabs" => "Looking at your tabs",
+            "saved" => "Looking at your workflows",
+            "open" => "Opening a workflow",
+            "new" => "Starting a new workflow",
+            "copy" => "Copying the workflow",
+            "go_to" => "Going to another tab",
+            "compare" => "Comparing workflows",
+            "save" => "Saving the workflow",
+            "export" => "Exporting the workflow",
+            _ => "Looking at your workflows",
+        }
+        .into(),
+        "memory" if frees(tool) => "Freeing memory".into(),
+        "memory" => "Looking at the memory".into(),
+        "list_outputs" => "Looking at your results".into(),
+        "mark_outputs" => "Marking results".into(),
+        "list_plugins" => "Looking at the plugins".into(),
+        "list_variables" => "Looking at the variables".into(),
         other => display::words(other),
     }
 }
@@ -185,9 +235,22 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             "" => "Looked for nodes".into(),
             words => format!("Looked for “{}”", short(words)),
         },
-        "describe_node" => format!("Read about {}", names.kind(arg(tool, "type"))),
+        "describe_node" => match arg(tool, "type") {
+            ty if ty.starts_with(SUBGRAPH) => {
+                format!(
+                    "Read about {}",
+                    quoted(&tool.result).unwrap_or("a subgraph")
+                )
+            }
+            ty => format!("Read about {}", names.kind(ty)),
+        },
         "get_graph" => "Read the workflow".into(),
-        "edit_graph" => edited(&ops(tool), names),
+        "edit_graph" | "edit_more" if undoes(tool) => match tool.result.starts_with("Took ") {
+            true => "Took an edit back".into(),
+            false => "There was nothing to take back".into(),
+        },
+        "edit_graph" | "edit_more" if previews(tool) => "Tried a change, nothing is changed".into(),
+        "edit_graph" | "edit_more" => edited(&ops(tool), names),
         "validate_graph" => match problems(&tool.result) {
             0 => "Checked it: no problems".into(),
             1 => "Checked it: 1 problem".into(),
@@ -204,7 +267,20 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             }
         }
         "list_models" => "Looked at your models".into(),
+        "import_model" => {
+            let file = file_name(arg(tool, "path"));
+            match tool.result.as_str() {
+                said if said.starts_with("It is in Graft now") => format!("Added {file}"),
+                _ if tool.preparation.is_some() => format!("Started to copy {file}"),
+                _ => format!("Looked at {file}"),
+            }
+        }
         "download_models" => match arg(tool, "model") {
+            // The user wrote something meanwhile, and it goes on.
+            model if tool.result.starts_with("The download of") => match model {
+                "" => "Started to download a model".into(),
+                model => format!("Started to download {model}"),
+            },
             "" => "Downloaded a model".into(),
             model => format!("Downloaded {model}"),
         },
@@ -214,7 +290,56 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             Some(title) => format!("Opened {title}"),
             None => "Looked at the templates".into(),
         },
-        "tidy_workflow" => tidied(tool),
+        "tidy_workflow" | "edit_frames" => tidied(tool),
+        "queue" => match (arg(tool, "action"), tool.jobs.len()) {
+            ("wait", _) => "Waited for the runs".into(),
+            ("log", _) => "Read the log".into(),
+            ("retry", 0) => "There was nothing to run again".into(),
+            ("retry", 1) => "Started the run again".into(),
+            ("retry", n) => format!("Started {n} runs again"),
+            ("first", _) => "Put runs first".into(),
+            ("cancel", _) => match tool.result.starts_with("Cancelled") {
+                true => "Stopped runs".into(),
+                false => "There was nothing to stop".into(),
+            },
+            ("pause", _) => "Paused the queue".into(),
+            ("resume", _) => "Resumed the queue".into(),
+            _ => "Looked at the runs".into(),
+        },
+        "view_result" => format!("Looked at {}", results(tool)),
+        "more_tools" => "Read how a tool works".into(),
+        "workflows" => {
+            let named = |did: &str, plain: &str| match quoted(&tool.result) {
+                Some(title) => format!("{did} {title}"),
+                None => plain.to_owned(),
+            };
+            match arg(tool, "action") {
+                "tabs" => "Looked at your tabs".into(),
+                "open" => named("Opened", "Opened a workflow"),
+                "new" => named("Started", "Started a new workflow"),
+                "copy" => named("Made", "Made a copy"),
+                "go_to" => named("Went to", "Stayed in this tab"),
+                "compare" => "Compared workflows".into(),
+                "save" => "Saved the workflow".into(),
+                "export" => "Exported the workflow".into(),
+                _ => "Looked at your workflows".into(),
+            }
+        }
+        "memory" if frees(tool) => match tool.result.starts_with("Freed") {
+            true => "Freed memory".into(),
+            false => "There was nothing to free".into(),
+        },
+        "memory" => "Looked at the memory".into(),
+        "list_outputs" => match arg(tool, "query") {
+            "" => "Looked at your results".into(),
+            words => format!("Looked for “{}” in your results", short(words)),
+        },
+        "mark_outputs" => {
+            let marked = tool.arguments["paths"].as_array().map_or(0, Vec::len);
+            format!("Marked {}", count(marked, "result"))
+        }
+        "list_plugins" => "Looked at the plugins".into(),
+        "list_variables" => "Looked at the variables".into(),
         "view_workflow" => "Looked at the workflow".into(),
         "list_assets" => match (arg(tool, "name"), arg(tool, "query")) {
             ("", "") => "Looked at your assets".into(),
@@ -228,7 +353,8 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
 
 fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
     match tool.name.as_str() {
-        "edit_graph" => {
+        "edit_graph" | "edit_more" if undoes(tool) => "Could not take the edit back".into(),
+        "edit_graph" | "edit_more" => {
             let ops = ops(tool);
             // All or nothing: the one step of an edit, or the one the answer is about, says it best.
             let named = |o: &&Value| {
@@ -247,12 +373,15 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "search_nodes" => "Could not look for nodes".into(),
         "describe_node" => match arg(tool, "type") {
             "" => "Found no such node".into(),
+            ty if ty.starts_with(SUBGRAPH) => "Found no such subgraph".into(),
             ty => format!("Found no node named {ty}"),
         },
         "get_graph" => "Could not read the workflow".into(),
         "validate_graph" => "Could not check it".into(),
         "set_selection" => "Could not select the nodes".into(),
         "list_models" => "Could not look at your models".into(),
+        "import_model" if starts(tool) => "Could not add the model file".into(),
+        "import_model" => "Could not look at the model file".into(),
         "download_models" => "The model was not downloaded".into(),
         "prepare_workflow" => "Could not look at what the workflow needs".into(),
         "run" => "The run did not finish".into(),
@@ -261,8 +390,80 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "view_workflow" => "Could not look at the workflow".into(),
         "list_assets" => "Could not look at your assets".into(),
         "edit_asset" => "Could not change the asset".into(),
+        "edit_frames" => "Could not change the frames".into(),
+        "queue" => match arg(tool, "action") {
+            // A wait for runs of which none ended well, and a retry, are about the runs.
+            "wait" => "The runs did not finish",
+            "log" => "Could not read the log",
+            "retry" => "Could not run it again",
+            "first" => "Could not put the runs first",
+            "cancel" => "Could not stop the runs",
+            "pause" | "resume" => "Could not change the queue",
+            _ => "Could not look at the runs",
+        }
+        .into(),
+        "view_result" => format!("Could not look at {}", results(tool)),
+        "more_tools" => "Found no such tool".into(),
+        "workflows" => match arg(tool, "action") {
+            "open" => "Could not open the workflow",
+            "new" => "Could not start a new workflow",
+            "copy" => "Could not copy the workflow",
+            "go_to" => "Found no such tab",
+            "compare" => "Could not compare the workflows",
+            "save" => "Could not save the workflow",
+            "export" => "Could not export the workflow",
+            _ => "Could not look at your workflows",
+        }
+        .into(),
+        "memory" if frees(tool) => "Could not free memory".into(),
+        "memory" => "Could not look at the memory".into(),
+        "list_outputs" => "Could not look at your results".into(),
+        "mark_outputs" => "Could not mark the results".into(),
+        "list_plugins" => "Could not look at the plugins".into(),
+        "list_variables" => "Could not look at the variables".into(),
         other => format!("{} did not work", display::words(other)),
     }
+}
+
+/// The type of a call of a subgraph starts with this.
+const SUBGRAPH: &str = "@sub/";
+
+/// Takes an earlier edit back.
+fn undoes(tool: &ToolUse) -> bool {
+    !arg(tool, "undo").is_empty()
+}
+
+/// Says what an edit would do.
+fn previews(tool: &ToolUse) -> bool {
+    tool.arguments["preview"] == true
+}
+
+/// Brings the file in, not only looks at it.
+fn starts(tool: &ToolUse) -> bool {
+    tool.arguments["start"] == true
+}
+
+/// Takes loaded models or kept results out of memory.
+fn frees(tool: &ToolUse) -> bool {
+    tool.arguments["free"]
+        .as_array()
+        .is_some_and(|f| !f.is_empty())
+}
+
+/// "a result", "5 results".
+fn results(tool: &ToolUse) -> String {
+    match tool.arguments["of"].as_array().map_or(1, Vec::len) {
+        0 | 1 => "a result".into(),
+        n => format!("{n} results"),
+    }
+}
+
+/// Runs to see whether it works: nothing is sent or saved.
+fn tests(tool: &ToolUse) -> bool {
+    tool.arguments["test"] == true
+        || tool.arguments["targets"]
+            .as_array()
+            .is_some_and(|t| !t.is_empty())
 }
 
 fn ops(tool: &ToolUse) -> Vec<Value> {
@@ -378,6 +579,29 @@ fn step(op: &Value, names: &dyn Titles, past: bool) -> String {
             title(text("id"), names),
             text("title")
         ),
+        "collapse_to_subgraph" => format!(
+            "{} {}",
+            say("Made the subgraph", "Make the subgraph"),
+            match text("title") {
+                "" => "Subgraph",
+                title => title,
+            }
+        ),
+        "expand_subgraph_call" => {
+            format!("{} {} apart", say("Took", "Take"), title(text("id"), names))
+        }
+        "copy_subgraph" => format!(
+            "{} {} a subgraph of its own",
+            say("Gave", "Give"),
+            title(text("id"), names)
+        ),
+        "change_sockets" => say(
+            "Changed the sockets of a subgraph",
+            "Change the sockets of a subgraph",
+        ),
+        "add_note" => say("Added a note", "Add a note"),
+        "update_note" => say("Changed a note", "Change a note"),
+        "remove_notes" => say("Removed a note", "Remove a note"),
         other => display::words(other),
     }
 }
@@ -434,7 +658,8 @@ fn model_file(text: &str) -> bool {
     ENDS.iter().any(|end| text.ends_with(end))
 }
 
-fn short(text: &str) -> String {
+/// A text in one line, cut after a whole word when it is long.
+pub(super) fn short(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() <= VALUE {
         return line;
@@ -470,10 +695,16 @@ pub fn count(n: usize, what: &str) -> String {
 }
 
 /// A check answers with one line for each problem.
+/// How many errors a check found: its first line counts them. A chat of v0.1.5 has a line for each.
 fn problems(result: &str) -> usize {
-    match result.trim() {
-        "No problems." => 0,
-        all => all.lines().count(),
+    let first = result.lines().next().unwrap_or_default();
+    if matches!(first, "No problems.") || first.starts_with("None of ") {
+        return 0;
+    }
+    let (many, rest) = first.split_once(' ').unwrap_or_default();
+    match many.parse() {
+        Ok(many) if rest.starts_with("problem") && rest.ends_with(':') => many,
+        _ => result.trim().lines().count(),
     }
 }
 
@@ -617,11 +848,20 @@ pub fn worked(parts: &[Part]) -> String {
 
 /// "Made 2 pictures in 8 s", from the files a run names.
 fn ran(tool: &ToolUse) -> String {
+    if went_on(tool) {
+        return match tool.jobs.len() {
+            0 | 1 => "Started the workflow".into(),
+            n => format!("Started {n} runs"),
+        };
+    }
     // A preview shows what a file next to it holds: it counts only when the run saved nothing.
     let (previews, saved): (Vec<&str>, Vec<&str>) = made(tool).partition(|l| is_preview(l));
     let files = if saved.is_empty() { previews } else { saved };
     let what = match files.len() {
-        0 => return format!("Ran the workflow in {}", seconds(tool.seconds)),
+        0 => {
+            let did = if tests(tool) { "Tested" } else { "Ran" };
+            return format!("{did} the workflow in {}", seconds(tool.seconds));
+        }
         n if files.iter().all(|f| is_picture(f)) => count(n, "picture"),
         n => count(n, "file"),
     };
@@ -645,6 +885,58 @@ fn is_picture(line: &str) -> bool {
         .any(|e| name.ends_with(e))
 }
 
+/// It began runs, or is about to: its card shows them.
+pub fn is_run(tool: &ToolUse) -> bool {
+    tool.name == "run" || tool.name == "queue" && !tool.jobs.is_empty()
+}
+
+/// Its runs went on without it: nobody waits for them, or the user wrote something before they were done.
+pub fn went_on(tool: &ToolUse) -> bool {
+    is_run(tool) && tool.result.starts_with(graft_assistant::GOES_ON)
+}
+
+/// The values of a run by the input they go to, as `sets` of `run` has them.
+pub type Given = std::collections::BTreeMap<String, Value>;
+
+/// The values one run was given in place of those of the workflow: "Steps 20, CFG 3.5". `port` names an input of a node.
+pub fn given<'a>(
+    values: impl IntoIterator<Item = (&'a String, &'a Value)>,
+    port: impl Fn(&str, &str) -> String,
+) -> String {
+    let named = values.into_iter().map(|(to, v)| {
+        let (path, input) = to.rsplit_once(':').unwrap_or(("", to));
+        let node = path.rsplit('/').next().unwrap_or(path);
+        (node, port(node, input), value(v))
+    });
+    let named: Vec<(&str, String, String)> = named.collect();
+    let said = named.iter().map(|(node, label, v)| {
+        // Two nodes may have an input of the same name.
+        match named.iter().filter(|(_, other, _)| other == label).count() {
+            1 => format!("{label} {v}"),
+            _ => format!("{} {label} {v}", display::words(node)),
+        }
+    });
+    said.collect::<Vec<_>>().join(", ")
+}
+
+/// The values of each run, when the call says them.
+pub fn sets_of(tool: &ToolUse) -> Option<Vec<Given>> {
+    let sets = tool.arguments["sets"].as_array()?;
+    let sets = sets.iter().filter_map(Value::as_object);
+    let sets: Vec<Given> = sets
+        .map(|s| s.iter().map(|(to, v)| (to.clone(), v.clone())).collect())
+        .collect();
+    (sets.len() == tool.jobs.len()).then_some(sets)
+}
+
+/// What tells run `ix` from the others of its card. What all of them were given alike says nothing there.
+pub fn apart(sets: &[Given], ix: usize, names: &dyn Titles) -> Option<String> {
+    let set = sets.get(ix)?;
+    let same = |to: &String, v: &Value| sets.len() > 1 && sets.iter().all(|s| s.get(to) == Some(v));
+    let own = set.iter().filter(|(to, v)| !same(to, v));
+    Some(given(own, |node, port| names.port(node, port)))
+}
+
 /// The run made a picture among other things.
 pub fn made_pictures(tool: &ToolUse) -> bool {
     made(tool).any(is_picture)
@@ -665,13 +957,13 @@ pub fn sent(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
     if !tool.title.is_empty() {
         return own_sent(tool);
     }
-    if tool.name == "edit_graph" {
+    if matches!(tool.name.as_str(), "edit_graph" | "edit_more") && !undoes(tool) {
         return ops(tool)
             .iter()
             .flat_map(|op| step_rows(op, names))
             .collect();
     }
-    if tool.name == "tidy_workflow" {
+    if matches!(tool.name.as_str(), "tidy_workflow" | "edit_frames") {
         return tidy_rows(tool, names);
     }
     let Some(args) = tool.arguments.as_object() else {
@@ -680,6 +972,13 @@ pub fn sent(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
     let shown = args.iter().map(|(name, v)| {
         let v = match (tool.name.as_str(), v) {
             ("describe_node", Value::String(ty)) => names.kind(ty),
+            // What each run got, in order.
+            ("run", Value::Array(sets)) if name == "sets" => {
+                let sets = sets.iter().filter_map(Value::as_object);
+                sets.map(|s| given(s, |node, port| names.port(node, port)))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            }
             (_, Value::Array(ids)) => {
                 let ids = ids.iter().filter_map(Value::as_str);
                 ids.map(|id| title(id, names))
@@ -791,7 +1090,7 @@ fn plain(v: &Value) -> bool {
 /// The same from the edits themselves, for a chat of an earlier session.
 pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titles) -> String {
     let all: Vec<Value> = tools
-        .filter(|t| t.name == "edit_graph" && t.state == ToolState::Done)
+        .filter(|t| changes_nodes(t) && t.state == ToolState::Done)
         .flat_map(ops)
         .collect();
     match all.is_empty() {
@@ -804,6 +1103,10 @@ pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titl
 fn asset(tool: &ToolUse) -> &str {
     let all = tool.result.lines().next().unwrap_or_default();
     all.split(". ").next().unwrap_or(all).trim_end_matches('.')
+}
+
+fn changes_nodes(tool: &ToolUse) -> bool {
+    matches!(tool.name.as_str(), "edit_graph" | "edit_more") && !previews(tool)
 }
 
 /// What a turn did, for the line with its Undo. `workflow`: what it changed there, empty when nothing can be said of it.
@@ -824,13 +1127,23 @@ pub fn did<'a>(changes: u32, workflow: &str, tools: impl Iterator<Item = &'a Too
     }
 }
 
-/// The nodes a turn added or changed, by id, for Show.
+/// The nodes a turn added or changed and left there, by id, for Show. A group leaves the node that calls it.
 pub fn nodes_of<'a>(tools: impl Iterator<Item = &'a ToolUse>) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for op in tools
-        .filter(|t| t.name == "edit_graph" && t.state == ToolState::Done)
+        .filter(|t| changes_nodes(t) && t.state == ToolState::Done)
         .flat_map(ops)
     {
+        let what = op["op"].as_str().unwrap_or_default();
+        // Their ids are of frames, notes, turns of a link and subgraphs.
+        let others = ["_frame", "_note", "_reroute", "_subgraph", "_interface"];
+        let of_others = others
+            .iter()
+            .any(|o| what.trim_end_matches('s').ends_with(o));
+        let leaves_a_call = ["collapse_to_subgraph", "copy_subgraph"].contains(&what);
+        if what == "change_sockets" || (of_others && !leaves_a_call) {
+            continue;
+        }
         let one = op["to"].as_str().or(op["id"].as_str());
         let one = one.map(|of| of.split(':').next().unwrap_or(of));
         let many = op["ids"]
@@ -838,6 +1151,18 @@ pub fn nodes_of<'a>(tools: impl Iterator<Item = &'a ToolUse>) -> Vec<String> {
             .into_iter()
             .flatten()
             .filter_map(Value::as_str);
+        if ["remove_nodes", "dissolve_nodes", "collapse_to_subgraph"].contains(&what) {
+            let gone: Vec<&str> = many.collect();
+            ids.retain(|id| !gone.contains(&id.as_str()));
+            ids.extend(op["call"].as_str().map(ToOwned::to_owned));
+            continue;
+        }
+        if what == "expand_subgraph_call" {
+            ids.retain(|id| Some(id.as_str()) != one);
+            let inside = op["ids"].as_object().into_iter().flat_map(|o| o.values());
+            ids.extend(inside.filter_map(Value::as_str).map(ToOwned::to_owned));
+            continue;
+        }
         for id in one.into_iter().chain(many) {
             if !ids.iter().any(|i| i == id) {
                 ids.push(id.to_owned());
@@ -885,6 +1210,30 @@ mod tests {
             seconds: 8.2,
             ..ToolUse::default()
         }
+    }
+
+    /// What is gone and what is no node is not shown; a group is, by the node that calls it.
+    #[test]
+    fn show_goes_to_the_nodes_a_turn_left() {
+        let nodes = |ops: Value| {
+            let edit = |name| tool(name, json!({"ops": ops}), ToolState::Done, "");
+            let all = ["edit_graph", "edit_more"].map(|name| nodes_of([edit(name)].iter()));
+            assert_eq!(all[0], all[1]);
+            all[0].clone()
+        };
+        let add = |id: &str| json!({"op": "add_node", "id": id, "type": "String"});
+        assert_eq!(nodes(json!([add("a"), add("b")])), ["a", "b"]);
+        let group = json!({"op": "collapse_to_subgraph", "ids": ["a", "b"], "call": "both"});
+        let copy = json!({"op": "copy_subgraph", "id": "both"});
+        let frame = json!({"op": "add_frame", "id": "f_one", "frame": {}});
+        assert_eq!(
+            nodes(json!([add("a"), add("c"), group, copy, frame])),
+            ["c", "both"]
+        );
+        let back = json!({"op": "expand_subgraph_call", "id": "both", "ids": {"x": "a"}});
+        assert_eq!(nodes(json!([group, back])), ["a"]);
+        let gone = json!({"op": "remove_nodes", "ids": ["a"]});
+        assert!(nodes(json!([add("a"), gone, frame])).is_empty());
     }
 
     fn edit(ops: Value, state: ToolState) -> String {
@@ -994,6 +1343,69 @@ mod tests {
             ),
             "Checked it: 2 problems"
         );
+        let grouped = "324 problems, 3 warnings:\n310 problems file.missing in sg_0: n_pic0:file";
+        assert_eq!(
+            say("validate_graph", json!({}), grouped),
+            "Checked it: 324 problems"
+        );
+        let warns = "0 problems, 1 warning:\nwarning: n_a: old";
+        assert_eq!(
+            say("validate_graph", json!({}), warns),
+            "Checked it: no problems"
+        );
+        assert_eq!(
+            say(
+                "describe_node",
+                json!({"type": "@sub/sg_1"}),
+                "@sub/sg_1 \"Face\"\ninputs:"
+            ),
+            "Read about Face"
+        );
+        let undo = json!({"undo": "e_abc"});
+        assert_eq!(
+            say("edit_graph", undo.clone(), "Took e_abc back."),
+            "Took an edit back"
+        );
+        assert_eq!(
+            say(
+                "edit_graph",
+                undo.clone(),
+                "There is nothing left of e_abc to take back."
+            ),
+            "There was nothing to take back"
+        );
+        let undo = tool("edit_graph", undo, ToolState::Done, "");
+        assert_eq!(
+            sent(&undo, &Sdxl),
+            [("Undo".to_owned(), "e_abc".to_owned())]
+        );
+        assert_eq!(
+            say(
+                "edit_graph",
+                json!({"ops": [], "preview": true}),
+                "Nothing is changed yet."
+            ),
+            "Tried a change, nothing is changed"
+        );
+        assert_eq!(
+            say(
+                "run",
+                json!({"test": true}),
+                "The run is done.\nHeld back: send"
+            ),
+            "Tested the workflow in 8 s"
+        );
+        let file = json!({"path": "/downloads/ink.safetensors"});
+        assert_eq!(
+            say("import_model", file.clone(), "lora, sdxl, 20 KB."),
+            "Looked at ink.safetensors"
+        );
+        assert_eq!(
+            say("import_model", file.clone(), "It is in Graft now: \"ink\""),
+            "Added ink.safetensors"
+        );
+        let no = tool("import_model", file, ToolState::Failed, "denied: not now");
+        assert_eq!(line(&no, &Sdxl, true), "The model file was not added");
         assert_eq!(
             say("set_selection", json!({"nodes": ["n_base"]}), ""),
             "Selected Sampler"
@@ -1131,6 +1543,193 @@ mod tests {
         assert_eq!(sent(&t, &Sdxl), [("File".to_owned(), path.to_owned())]);
         let old = step_of("own_tool", "node_repl: js", Value::Null, ToolState::Done);
         assert_eq!(sent(&old, &Sdxl), []);
+    }
+
+    #[test]
+    fn the_queue_results_and_what_is_seldom_used_have_lines_of_their_own() {
+        let say = |name: &str, args: Value, state, result: &str| {
+            line(&tool(name, args, state, result), &Sdxl, false)
+        };
+        use ToolState::{Done, Failed, Running, Stopped};
+        let queue = |action: &str| json!({"action": action});
+        for (name, args, state, result, said) in [
+            ("queue", queue("list"), Running, "", "Looking at the runs"),
+            (
+                "queue",
+                queue("wait"),
+                Stopped,
+                "",
+                "Waiting for the runs, stopped",
+            ),
+            ("queue", queue("log"), Done, "", "Read the log"),
+            (
+                "queue",
+                queue("retry"),
+                Done,
+                "No run was started",
+                "There was nothing to run again",
+            ),
+            (
+                "queue",
+                queue("cancel"),
+                Done,
+                "Cancelled 2 runs: a, b.",
+                "Stopped runs",
+            ),
+            (
+                "queue",
+                queue("cancel"),
+                Failed,
+                "denied: no",
+                "Left your runs as they are",
+            ),
+            (
+                "queue",
+                queue("first"),
+                Failed,
+                "denied: no",
+                "Left the order as it is",
+            ),
+            (
+                "view_result",
+                json!({"of": ["output:1"]}),
+                Done,
+                "",
+                "Looked at a result",
+            ),
+            (
+                "view_result",
+                json!({"of": ["a", "b"]}),
+                Running,
+                "",
+                "Looking at 2 results",
+            ),
+            (
+                "view_result",
+                json!({"of": ["a"]}),
+                Failed,
+                "denied: no",
+                "Did not look at the results",
+            ),
+            (
+                "more_tools",
+                json!({"tool": "memory"}),
+                Done,
+                "",
+                "Read how a tool works",
+            ),
+            (
+                "workflows",
+                queue("copy"),
+                Done,
+                "A copy in a tab: \"Fox copy\"",
+                "Made Fox copy",
+            ),
+            (
+                "workflows",
+                queue("go_to"),
+                Failed,
+                "there is no tab",
+                "Found no such tab",
+            ),
+            (
+                "workflows",
+                queue("save"),
+                Done,
+                "Saved: fox.graft.",
+                "Saved the workflow",
+            ),
+            (
+                "memory",
+                json!({"free": ["all"]}),
+                Done,
+                "Freed 4 GB: fox.",
+                "Freed memory",
+            ),
+            ("memory", json!({}), Done, "RAM", "Looked at the memory"),
+            (
+                "list_outputs",
+                json!({"query": "fox"}),
+                Done,
+                "",
+                "Looked for “fox” in your results",
+            ),
+            (
+                "mark_outputs",
+                json!({"paths": ["a", "b"]}),
+                Done,
+                "",
+                "Marked 2 results",
+            ),
+            ("list_plugins", json!({}), Done, "", "Looked at the plugins"),
+            (
+                "list_variables",
+                json!({}),
+                Failed,
+                "x",
+                "Could not look at the variables",
+            ),
+            (
+                "edit_more",
+                json!({"ops": [{"op": "collapse_to_subgraph", "ids": ["n_base"], "title": "Draw"}]}),
+                Done,
+                "",
+                "Made the subgraph Draw",
+            ),
+        ] {
+            assert_eq!(
+                say(name, args.clone(), state, result),
+                said,
+                "{name} {args}"
+            );
+        }
+        // No tool falls back to its own name.
+        for name in graft_assistant::agent::TOOLS
+            .iter()
+            .chain(&graft_assistant::agent::MORE)
+        {
+            for state in [Running, Done, Failed] {
+                let said = say(name, json!({}), state, "");
+                assert_ne!(said, display::words(name), "{name}");
+                assert!(!said.contains("did not work"), "{name}: {said}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_card_of_several_runs_knows_the_values_of_each() {
+        let sets = json!({"sets": [{"n_base:steps": 20}, {"n_base:steps": 30}]});
+        let mut run = tool("run", sets, ToolState::Done, "");
+        run.jobs = vec!["a".into(), "b".into()];
+        let sets = sets_of(&run).expect("two");
+        assert_eq!(apart(&sets, 1, &Sdxl).as_deref(), Some("Steps 30"));
+        assert_eq!(apart(&sets, 2, &Sdxl), None);
+        // What both got alike is not repeated under each picture; of a single run everything is said.
+        let alike: Vec<Given> = (sets.iter().cloned())
+            .map(|mut s| {
+                s.insert("n_base:cfg".into(), json!(4));
+                s
+            })
+            .collect();
+        assert_eq!(apart(&alike, 1, &Sdxl).as_deref(), Some("Steps 30"));
+        let single = apart(&alike[..1], 0, &Sdxl).expect("one");
+        assert!(
+            single.contains("Steps 20") && single.contains(" 4"),
+            "{single}"
+        );
+        run.result = format!("{} by itself: 2 runs", graft_assistant::GOES_ON);
+        assert_eq!(line(&run, &Sdxl, false), "Started 2 runs");
+        let again = ToolUse {
+            name: "queue".into(),
+            arguments: json!({"action": "retry"}),
+            ..run.clone()
+        };
+        assert!(is_run(&again) && went_on(&again));
+        assert_eq!(line(&again, &Sdxl, false), "Started 2 runs again");
+        // Two nodes with an input of the same name are told apart.
+        let two = json!({"first:steps": 1, "sg/second:steps": 2});
+        let said = given(two.as_object().unwrap(), |_, p| display::port(p, None));
+        assert_eq!(said, "First Steps 1, Second Steps 2");
     }
 
     #[test]

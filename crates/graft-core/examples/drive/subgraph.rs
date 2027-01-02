@@ -111,7 +111,7 @@ pub async fn subgraph() {
         );
         say(format!("--- {label}"));
         let diags = engine
-            .validate(GraphSource::Graph { graph: g.clone() })
+            .validate(GraphSource::graph(g.clone()))
             .await
             .expect("validate");
         say(format!(
@@ -124,7 +124,7 @@ pub async fn subgraph() {
                 .collect::<Vec<_>>()
         ));
         match engine
-            .dry_compile(&run_request(GraphSource::Graph { graph: g }, Origin::Cli))
+            .dry_compile(&run_request(GraphSource::graph(g), Origin::Cli))
             .await
         {
             Ok(plan) => {

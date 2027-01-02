@@ -5,7 +5,10 @@ use graft_engine::{
     CacheMode, JobId, JobSnapshot, OutputRecord, QueuePause, StepRequest, StepRun, StorageCleared,
     StorageState,
 };
-use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
+use graft_graph::{
+    Applied, ChangesSince, CheckLevel, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery,
+    Hold, Origin, Revision, RunPath, SubgraphAbout, Transaction, Undone, Unproven,
+};
 use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
 use graft_types::{FrameId, NodeId, NodeSpec, NodeTypeRef, PortName};
 use serde::{Deserialize, Serialize};
@@ -49,9 +52,25 @@ pub struct DocInfo {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GraphSource {
-    Doc { doc: DocId },
-    Graph { graph: GraphDoc },
-    Recipe { slug: String },
+    Doc {
+        doc: DocId,
+    },
+    Graph {
+        graph: GraphDoc,
+        /// The folder of the file it was read from: files the workflow names beside it are there. None: it is of no file.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dir: Option<PathBuf>,
+    },
+    Recipe {
+        slug: String,
+    },
+}
+
+impl GraphSource {
+    /// A workflow that is of no file.
+    pub fn graph(graph: GraphDoc) -> Self {
+        Self::Graph { graph, dir: None }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
@@ -59,8 +78,16 @@ pub enum GraphSource {
 pub enum RunTargets {
     #[default]
     AllOutputs,
+    /// Nodes by their paths; `node:port` is a preview of what the port gives, nothing is saved for it (since 0.1.6).
     Nodes(Vec<String>),
     Interface,
+}
+
+impl RunTargets {
+    /// Whether a port is among them, which a Graft before 0.1.6 does not know.
+    pub fn has_ports(&self) -> bool {
+        matches!(self, Self::Nodes(all) if all.iter().any(|t| t.contains(':')))
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -86,6 +113,12 @@ pub struct RunRequest {
     pub approvals: Vec<crate::ApprovalGrant>,
     #[serde(default)]
     pub cache: CacheMode,
+    /// What the run must not do: a test run of an agent sends and saves nothing. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Hold::is_none")]
+    pub hold: Hold,
+    /// Runs with other values, which leave the workflow as it is. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "crate::ValueSets::is_none")]
+    pub values: crate::ValueSets,
     pub origin: Origin,
 }
 
@@ -94,6 +127,35 @@ fn one() -> u32 {
 }
 
 pub use graft_graph::MAX_RUN_COUNT;
+
+/// What `check` looks at, and how far.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CheckRequest {
+    pub source: GraphSource,
+    /// Up to this level; every level when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<CheckLevel>,
+    /// The run that is judged.
+    #[serde(default)]
+    pub targets: RunTargets,
+    #[serde(default, skip_serializing_if = "Hold::is_none")]
+    pub hold: Hold,
+}
+
+/// What `check` found.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct CheckReport {
+    /// Each with its `id`.
+    pub problems: Diagnostics,
+    /// From the level `execution` on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<RunPath>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unproven: Vec<Unproven>,
+}
+
+/// What a call is refused with that the Graft at the other end does not know yet.
+pub const OLDER_GRAFT: &str = "the running Graft is older than this command: restart it";
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecipeInfo {
@@ -166,6 +228,16 @@ pub struct OutputQuery {
     pub mark: Option<MarkFilter>,
     /// At most so many, the newest (1 to [`Self::MOST`]).
     pub limit: u32,
+    /// Words of the file's name or of its workflow's title. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    /// How many of the newest to pass over. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "no_offset")]
+    pub offset: u32,
+}
+
+fn no_offset(n: &u32) -> bool {
+    *n == 0
 }
 
 impl OutputQuery {
@@ -177,6 +249,8 @@ impl Default for OutputQuery {
         Self {
             mark: None,
             limit: 50,
+            query: None,
+            offset: 0,
         }
     }
 }
@@ -306,6 +380,9 @@ pub trait EngineApi: Send + Sync {
     async fn storage(&self) -> Result<StorageState>;
     /// Deletes the temporary files nothing uses, or empties the disk cache. Saved outputs are never touched.
     async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared>;
+    /// Whether runs write a details file (the manifest) beside each output; `set`: from the next run on. The config file
+    /// is the caller's to write. Added in 0.1.6.
+    async fn details_files(&self, set: Option<bool>) -> Result<bool>;
     /// The queue: how many runs go and wait, and its pause. `origin`: who asks.
     async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus>;
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;
@@ -433,6 +510,11 @@ pub trait EngineApi: Send + Sync {
         Ok(CardViews::default())
     }
 
+    /// The folder of the user's own templates ([`crate::templates::own`]), on this computer. Added in 0.1.6.
+    fn templates_folder(&self) -> Option<PathBuf> {
+        None
+    }
+
     /// What the names of assets in a workflow become in a run: for each prompt the text and the numbered files the model
     /// gets, and what is left out and why. Queues nothing; also when the run would be refused (contract: core-api.md §11).
     /// `count`, `priority`, `approvals` and `cache` of the request do not matter.
@@ -441,6 +523,68 @@ pub trait EngineApi: Send + Sync {
     /// One call on the user's library of assets (contract: core-api.md §11). Clients use the methods of
     /// [`assets()`](crate::AssetsExt::assets) instead.
     async fn asset_call(&self, call: graft_types::AssetCall) -> Result<graft_types::AssetReply>;
+
+    // Large workflows and test runs (contract: core-api.md §12). Added in 0.1.6.
+
+    /// The problems of a workflow up to a level, each with an id, and what a run of the targets would do. Runs nothing.
+    async fn check(&self, req: CheckRequest) -> Result<CheckReport>;
+    /// A part of an open document.
+    async fn read_graph(&self, doc: DocId, query: GraphQuery) -> Result<GraphPart>;
+    /// A subgraph of an open document, by its id, with every node that calls it.
+    async fn describe_subgraph(&self, doc: DocId, id: String) -> Result<SubgraphAbout>;
+    /// What changed since a revision.
+    async fn changes_since(&self, doc: DocId, since: Revision) -> Result<ChangesSince>;
+    /// What `edit_graph` would answer. The document, its history, its revision and every client stay as they are.
+    async fn preview_edit(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied>;
+    /// What one edit changed, by its id ([`Applied::edit`]).
+    async fn edit_changes(&self, doc: DocId, edit: String) -> Result<EditChanges>;
+    /// Takes one edit of `origin` back as a new step, also when others came after it; what was changed since stays.
+    /// `turn`: of an assistant's turn, whose edits are one undo step. `preview`: only says what would happen.
+    async fn undo_edit(
+        &self,
+        doc: DocId,
+        edit: String,
+        base: Option<Revision>,
+        origin: Origin,
+        turn: Option<graft_graph::CoalesceKey>,
+        preview: bool,
+    ) -> Result<Undone>;
+    /// `list_models` that can look at the folders again first, and say how well each file fits a name.
+    async fn find_models(&self, req: crate::ModelFind) -> Result<Vec<crate::FoundModel>>;
+    /// Looks at a model file of the user's and, with `start`, asks the user and brings it into Graft's folders.
+    async fn import_model(&self, req: crate::ImportModel) -> Result<crate::ImportReport>;
+
+    // Results, runs, memory and workflows beside each other (contract: core-api.md §12). Added in 0.1.6.
+
+    /// Results by name, with what made them. No other file can be reached this way.
+    async fn find_results(&self, req: crate::ResultFind) -> Result<Vec<crate::FoundResult>>;
+    /// The runs of this session, batches in one line each.
+    async fn list_runs(&self, q: crate::RunQuery) -> Result<crate::RunsPage>;
+    /// Runs again, puts first or cancels runs. An agent does nothing to runs of the user without their yes.
+    async fn control_runs(&self, req: crate::RunsControl) -> Result<crate::RunsChanged>;
+    /// What a run wrote to the log, at most `lines` lines; kept for the newest runs.
+    async fn run_log(&self, job: JobId, lines: u32) -> Result<crate::RunLog>;
+    /// What memory and disks hold; frees what `req` names. What runs now is never touched.
+    async fn memory(&self, req: crate::MemoryAsk) -> Result<crate::MemoryReport>;
+    /// Opens a workflow file, also one of ComfyUI, which only the app can read.
+    async fn open_workflow(&self, path: PathBuf) -> Result<crate::OpenedFile>;
+    /// A copy of an open document as a new one, unsaved, with its files named in full.
+    async fn copy_document(&self, doc: DocId) -> Result<DocId>;
+    async fn compare_document(
+        &self,
+        doc: DocId,
+        with: crate::CompareWith,
+    ) -> Result<crate::Compared>;
+    /// The files of the workflows folder, the newest first.
+    async fn list_workflows(&self) -> Result<Vec<crate::SavedWorkflow>>;
+    /// Closes a document as [`Self::close_document`] does, but keeps its unsaved changes for the next start.
+    async fn put_away(&self, doc: DocId) -> Result<crate::PutAway>;
 }
 
 /// Runs the steps of the assistant (contract: core-api.md §8a). [`LocalEngine`](crate::LocalEngine) runs them with the

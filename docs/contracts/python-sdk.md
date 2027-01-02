@@ -34,7 +34,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
 - Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`, `g.w.folder()`),
   `g.comfy(class_type, inputs, outputs, widgets)` (provisional), `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`, `Out(..., when={"keep": ["both", "shadows"]})` (provisional: the output is there only with these choices of the input),
-  `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., references=g.refs.slots(picture=["image_1", "image_2"], words={"picture": "Picture {n}"}), text_through={...}, names_in=[...])` (provisional: how names of assets in a prompt bring their files, [plugin-manifest.md §3.2](plugin-manifest.md)), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
+  `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., output_node=True, writes="session")` (since 0.1.6: this output node writes only temporary files, so a run that holds files performs it), `node(..., references=g.refs.slots(picture=["image_1", "image_2"], words={"picture": "Picture {n}"}), text_through={...}, names_in=[...])` (provisional: how names of assets in a prompt bring their files, [plugin-manifest.md §3.2](plugin-manifest.md)), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
 - Renaming (plugins.md, "Changing a node"): `node(..., was=[old ids])`, `In(..., was=[old names], choices_were={old choice: current choice})`, `Out(..., was=[old names])`, with a minor version
   bump; anything else that changes what a saved workflow means is a new major with `migrations`. `graft.deprecated(old, new)` logs once per plugin that a
@@ -326,8 +326,11 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   `pytorch` index for the chosen wheel set; other named indexes are carried over. Built from the same inputs,
   the core pack's environment locks exactly the core pack's versions.
 - **Wheel set**: `GRAFT_TORCH_INDEX` if set, else the first entry of the plugins' `torch.indexes` that the
-  installed NVIDIA driver supports (`cu130` ≥ 580, `cu128` ≥ 570, …), else `cpu`. Pins from another wheel set
-  are dropped and re-resolved.
+  installed NVIDIA driver and the card support (`cu130` ≥ 580, `cu128` ≥ 570, `cu126` ≥ 560; cards before Turing only
+  `cu126`, RTX 50 cards only `cu128` and newer), else `cpu`. With another wheel set than the one of the locks, torch and
+  torchvision keep the locks' release (or the last one of a set PyTorch no longer builds, always as the pair that belongs
+  together), the pins of what only they ask for in the lock's dependency graph are let go, and uv starts from the locked versions.
+  When that has no solution, one more try takes every locked version as a preference, and the log says so.
 - **Build** (`ensure`): under `<data>/e/<id>.lock` (and `<data>/py.lock` for the Python install): `uv python
   install --no-bin --no-registry <ver>` (no shims on PATH, no Windows registry entry), `uv lock`, `uv sync
   --frozen`; uv runs with `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`,

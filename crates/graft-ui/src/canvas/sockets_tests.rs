@@ -166,14 +166,17 @@ fn removing_a_socket_in_use_asks_first(cx: &mut TestAppContext) {
     stage.hover(line);
     let cross = stage.cross(row);
     stage.click(cross);
-    let losses = stage.view.read_with(stage.cx, |v, _| v.question.as_ref().expect("a question").losses.clone());
-    assert_eq!(losses.len(), 3, "{losses:?}");
+    stage.settle();
+    let asked = |stage: &mut Stage| stage.cx.update(|window, cx| crate::dialog::asked(window, cx));
+    let (title, losses) = asked(&mut stage).expect("a question");
+    assert_eq!(title, "Remove the input First?");
+    assert_eq!(losses.len(), 4, "{losses:?}");
     assert_eq!(losses.iter().filter(|l| l.starts_with("Join in ") && l.ends_with("loses 1 wire")).count(), 2, "{losses:?}");
     assert_eq!(losses[2], "Inside the subgraph, 1 wire goes");
     assert_eq!(stage.doc(), before, "nothing happened yet");
     stage.cx.simulate_keystrokes("escape");
     stage.settle();
-    assert!(stage.view.read_with(stage.cx, |v, _| v.question.is_none()));
+    assert!(asked(&mut stage).is_none());
     assert_eq!(stage.doc(), before);
 
     stage.hover(line);

@@ -15,6 +15,7 @@ use super::view::CanvasView;
 use super::viewport::Viewport;
 use super::workflows::{Workflows, title_of};
 use crate::editor::{DocModels, Editor};
+use crate::import;
 use crate::tab_store::{SavedTab, SavedTabs, UnfiledTab};
 
 /// Which tabs a close command is about, seen from one of them. Pinned tabs stay open, except the one
@@ -41,14 +42,7 @@ pub(crate) use graft_types::docfile::{name_problem, renamed};
 
 /// The first of "Poster copy", "Poster copy 2", "Poster copy 3"... that `taken` does not hold.
 pub(crate) fn copy_title(title: &str, taken: &HashSet<String>) -> String {
-    let base = match title.rsplit_once(" copy") {
-        Some((head, n)) if n.is_empty() || n.trim().parse::<u32>().is_ok() => head,
-        _ => title,
-    };
-    std::iter::once(format!("{base} copy"))
-        .chain((2..).map(|n| format!("{base} copy {n}")))
-        .find(|t| !taken.contains(t))
-        .unwrap_or_default()
+    docfile::copy_title(title, |t| taken.contains(t))
 }
 
 impl CanvasView {
@@ -226,6 +220,7 @@ impl CanvasView {
             self.flows.book.land(uid);
         }
         for uid in &gone {
+            self.flows.made.remove(uid);
             if let Some(editor) = self.editor_of(*uid) {
                 editor.forget_recovery();
             }
@@ -392,7 +387,7 @@ impl CanvasView {
     }
 
     /// Puts the pinned tabs first; each group keeps its order.
-    fn order_pins(&mut self) {
+    pub(super) fn order_pins(&mut self) {
         let on_screen = self.editor.uid();
         let Workflows { parked, active, book, .. } = &mut self.flows;
         let mut slots: Vec<_> = parked
@@ -474,6 +469,41 @@ impl CanvasView {
         .detach();
     }
 
+    /// A file of ComfyUI that an agent opens (`open_graph path`) is converted here, with the nodes and models this window
+    /// knows. The engine opens what it gives, and the workflow gets its tab as any other that arrives.
+    pub(super) fn take_imports(&self, engine: &std::sync::Arc<graft_core::LocalEngine>, cx: &mut Context<Self>) {
+        type Done = Option<Result<graft_core::Imported, String>>;
+        let (tx, asks) = async_channel::unbounded::<(PathBuf, async_channel::Sender<Done>)>();
+        engine.set_importer(std::sync::Arc::new(move |path| {
+            let tx = tx.clone();
+            Box::pin(async move {
+                let (answer, done) = async_channel::bounded(1);
+                tx.send((path, answer)).await.ok()?;
+                done.recv().await.ok()?
+            })
+        }));
+        cx.spawn(async move |this, cx| {
+            while let Ok((path, answer)) = asks.recv().await {
+                let label = import::file_label(&path);
+                let found = cx.background_executor().spawn(async move { import::comfy_in(&path) }).await;
+                let done = this.update(cx, |c, _| found.map(|doc| c.converted(&doc, &label)));
+                let gone = done.is_err();
+                let _ = answer.send(done.ok().flatten()).await;
+                if gone {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn converted(&self, doc: &import::comfy::ComfyDoc, source: &str) -> Result<graft_core::Imported, String> {
+        let models = self.engine.as_ref().map(|e| e.models());
+        let made = import::import_comfy(doc, source, self.editor.catalog(), models.as_deref())
+            .map_err(|e| format!("the ComfyUI workflow could not be converted: {e}"))?;
+        Ok(graft_core::Imported { graph: made.doc, left_out: made.report })
+    }
+
     /// Renames the file of the workflow whose engine document is `doc` as its tab's Rename does, and gives its new
     /// path; `None` when this window does not hold it.
     pub fn rename_document(&mut self, doc: &graft_core::DocId, name: &str, cx: &mut Context<Self>) -> Option<Result<PathBuf, String>> {
@@ -499,7 +529,8 @@ impl CanvasView {
         }
         self.activate_workflow(self.tab_of(uid).unwrap_or(self.flows.active), cx);
         let copy = self.make_editor(doc, None);
-        self.flows.beside = path.as_deref().and_then(Path::parent).map(|dir| (copy.uid(), dir.to_path_buf()));
+        let home = path.as_deref().filter(|p| !self.is_template(p)).and_then(Path::parent);
+        self.flows.beside = home.map(|dir| (copy.uid(), dir.to_path_buf()));
         copy.with(|s| s.mark_unsaved());
         self.show_editor(copy, cx);
         if let Some(at) = self.tab_of(uid) {

@@ -14,7 +14,7 @@ license = "Apache-2.0"
 modules = ["example_image.nodes", "example_image.tones"]
 # group "torch": share the environment (and the worker) of the built-in packs, so no second copy of
 # torch is installed and images stay on the GPU between core nodes and this one.
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]

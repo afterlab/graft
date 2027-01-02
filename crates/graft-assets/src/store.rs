@@ -397,6 +397,17 @@ impl Library {
         self.derived().ok()?.copies.get(path).cloned()
     }
 
+    /// Whether an asset, a deleted one too, holds the file at `path` or points to it. `path` with its links followed.
+    pub fn has_file(&self, path: &Path) -> Result<bool> {
+        let real = |p: &Path| {
+            p.canonicalize()
+                .is_ok_and(|p| graft_types::fs_util::simplify(&p) == path)
+        };
+        let d = self.derived()?;
+        let mut files = d.entries.iter().flat_map(|e| files_of(&e.asset));
+        Ok(files.any(|f| real(&self.layout.path_of(f))))
+    }
+
     /// Bytes free for files, when the disk says.
     pub(crate) fn room(&self) -> Option<u64> {
         #[cfg(test)]

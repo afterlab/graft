@@ -81,6 +81,7 @@ def svg_from_text(ctx: g.Context, *, text) -> dict:
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_svg(ctx: g.Context, *, file) -> dict:
     data, _ = _read(Path(file.path))

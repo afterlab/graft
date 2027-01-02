@@ -3,6 +3,95 @@
 All notable changes to Graft are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - 2027-01-02
+
+### Added
+
+- **Steer an answer while it comes.** Enter in the Assistant's box sends your message into the running answer: the assistant reads it at its next step and goes on
+  with it, nothing it did is lost, and one Undo still takes back all of it. It works with the models on this PC, Codex and Claude Agent
+  ([Steer an answer](docs/assistant.md#steer-an-answer-while-it-comes)).
+- **A list of messages for after the answer.** Ctrl+Enter keeps a message until the answer is done. What waits stands over the box and can be sent now, edited, moved
+  and removed.
+- A message can answer a question in the chat, and a run or a download goes on while the assistant reads what you wrote.
+- **Templates of your own.** Right-click a workflow's tab and choose **Save as Template…**: it is under Yours in Templates and on the Start page, and the
+  Assistant finds it too ([Your own templates](docs/workflows.md#your-own-templates)).
+- **The Assistant starts runs and goes on.** For long work it answers at once, and a card in the chat shows how far the runs are, with **Stop**, and then
+  their results with what tells them apart ([Runs](docs/assistant.md#runs)). It can list the queue, say why a run failed, run failed ones again and put runs first.
+- **Runs with other values:** "try it with 20, 30 and 40 steps" runs the workflow once for each, with the same seed, and leaves the workflow as it is. The
+  Queue, the history and each result keep the values (MCP: `run` with `sets`).
+- **The Assistant and agents can look at results:** pictures, moments of a film, a sound drawn as a curve and texts, up to nine side by side, with the
+  prompt, seed, models and settings that made each (MCP: `view_result`; [Look at results](docs/assistant.md#look-at-results)).
+- **Test a workflow without sending or saving anything.** An agent or the Assistant can run a part of it, or all of it, with everything that would
+  send, upload or save held back and named. It is a guard against accidents, not a sandbox.
+- **Large workflows are read in parts.** The Assistant gets what you selected and the problems in groups; later, Claude Agent and Codex are told only what changed.
+  Agents can ask for one part of a workflow, what a node reads or feeds, what changed, and a long text whole.
+- **See an edit before it is made, and take one back.** An agent can preview an edit and undo one edit of its own after others; what you changed since stays.
+- **Problems before a run:** an agent can check what a run would do, skip or miss (missing models, Python parts, disk space), each problem with an id.
+- **Subgraphs and copies:** the Assistant makes and dissolves subgraphs, changes their sockets, gives one call a copy of its own and writes notes. It opens, lists,
+  saves and compares workflows, opens those of ComfyUI, and tries things on a copy in a tab beside yours.
+- **Memory and model files:** what the card, RAM and disk have free and which models are loaded, and unloading them; and a model file of yours brought into
+  Graft's folders after your yes (MCP: `memory`, `import_model`; `list_models` also tells trigger words and recommended settings).
+- MCP: `job_status` with `brief` or `log`, `queue` with `list`, `retry`, `first` and `cancel`, `list_documents` of saved files, `list_outputs` with words and pages.
+- **Tidy up old details files:** Preferences > General says how many older versions left beside your outputs and how large they are, and moves
+  them to the trash once Graft has taken in what they say.
+- `graft storage details-files [on|off]`, and `[outputs] details_file` in the config file.
+
+### Changed
+
+- **An agent asks before it cancels your runs.** `cancel_job` of a run you started is now a question, as are cancelling with `queue`, putting runs before
+  yours and freeing memory while yours wait; only your answer counts, and an older agent can get "denied". Runs it started itself it cancels as before.
+- The Assistant asks before it starts more than 8 runs with one call, and Claude Agent and Codex ask once in a chat before they see results they did not make.
+- An agent that closes a workflow with unsaved changes no longer loses them: Graft offers them at its next start.
+- A problem in a part of a workflow that a run does not use, such as the branch a switch leaves out, is a warning and no longer stops the run.
+- Enter while an answer comes steers it. Before, it kept the message for after the answer; that is Ctrl+Enter now.
+- Stop puts messages that were not read back into the box.
+- **Questions stand in the middle of the window.** Deleting an output, removing a chat, a model of the Assistant or the history of the Queue, stopping one of many
+  runs, replacing an answer that changed the workflow and removing a socket in use asked in a corner of their own panel, under the picture or in the row. They now ask over the window with
+  the rest dimmed, as everything else does, and name what they are about: an output with its picture, several with their number and the first few
+  ([Questions](docs/window.md#questions-before-something-happens)).
+- **Your outputs folder holds only outputs.** Graft no longer writes a `.graft-manifest.json` beside every file it saves, also after an
+  update. It keeps the workflow and settings of each output itself, so Outputs shows, compares and opens them as before, for every kind of
+  file, also after you rename, move or restore it. To have the files again, turn on Preferences > General > **Save a details file beside
+  each output** ([What made an output](docs/workflows.md#what-made-an-output)).
+- A question with more than three answers, or with answers too long for one line, has them one below the other: the usual one first, Cancel last. Before, the
+  main button could slip to a second line.
+- A click beside a question cancels it. A button is red only when something goes for good; what the trash or Undo brings back is not.
+- Stop waits for your answer as long as you like. Its question used to close after 6 seconds.
+- Asking whether to delete an output no longer selects it.
+- The Python setup says which PyTorch build your computer gets and why, and when a newer driver would give you a newer build. When no versions of the
+  Python packages fit together, it says so in plain words first.
+
+### Fixed
+
+- An agent that stops waiting for a run no longer cancels a run that somebody else began.
+- `validate_graph` and `run` with a `path` find the files that stand beside that workflow.
+- A run answered from the cache shows the previews of every element of a list again.
+- A download cancelled in the moment before it began no longer runs on.
+- With the keyboard, Tab from a question in the chat reaches its buttons.
+- Enter that is still held down when a question opens no longer answers it.
+- Assets on a narrow Start page opens the assets; the link did nothing.
+- A tooltip no longer stays over a question, a menu or a list that opens, and none opens for what lies behind it.
+- A message with Undo no longer lies over a question, and Quit no longer asks behind one.
+- A question closes when what it is about is gone.
+- A clip, sound or text shows its settings in Outputs as soon as its run is done. It said that they were missing until Graft was started again.
+- When another program replaced an output, Outputs no longer shows the settings of the file before.
+- A list whose items are all known before the run is run through item by item, like any other. Nodes that read it did not run at all, and nothing said so.
+- The body of a Map, Loop, If or Retry gives out a value that is known before the run, and an input it hands on. Both went missing without a word, and a
+  Retry whose **accept** was known failed with "the Retry body has no accept output".
+- **Python setup works with older NVIDIA drivers and cards.** With a driver from before 580, or a GTX 900, GTX 10 or TITAN V card with any driver,
+  it ended with "requirements are unsatisfiable". These computers now get PyTorch for CUDA 12.6, in the same version as everybody else, and RTX 50
+  cards with a driver from 570 to 579 get the one for CUDA 12.8 ([which drivers and cards work](docs/getting-started.md#which-drivers-and-cards-work)).
+  A setup that works is not built again.
+- The setup for computers without an NVIDIA card installs the PyTorch that Graft is tested with. It took the newest one there was.
+- Pose and face models on onnxruntime use the card with the CUDA 12 builds too. Where onnxruntime cannot use the card, the log says that they run on the
+  processor.
+- A run that waits for the Python setup goes on waiting when the setup fails, and goes when **Retry** worked. It used to fail with it.
+- After a failed setup, PyTorch no longer shows a bar as if it went on.
+- A frame that the Assistant or an agent puts round a node without a saved place goes round that node. It went round whatever stood at the canvas's origin.
+- Ultralytics, which finds objects and faces, keeps its settings in Graft's data folder. It wrote them into your own settings folder (`~/.config/Ultralytics`).
+- The hint on an empty canvas is centred and whole in a narrow canvas and at large sizes, and no longer touches the Run widget.
+- While runs go that save no picture, their card in the chat no longer shows an empty square for one.
+
 ## [0.1.5] - 2027-01-01
 
 ### Added
@@ -1470,7 +1559,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.4...HEAD
+[0.1.6]: https://github.com/afterlab/graft/compare/v0.1.5...v0.1.6
+[0.1.5]: https://github.com/afterlab/graft/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/afterlab/graft/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/afterlab/graft/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/afterlab/graft/compare/v0.1.1...v0.1.2

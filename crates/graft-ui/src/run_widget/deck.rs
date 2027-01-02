@@ -251,7 +251,7 @@ impl RunWidget {
                     .flex()
                     .flex_col()
                     .child(first)
-                    .when(!(deck.line.is_empty() || short && self.asking), |d| {
+                    .when(!deck.line.is_empty(), |d| {
                         d.child(self.second_line(deck, links, cx))
                     }),
             )
@@ -355,9 +355,6 @@ impl RunWidget {
                                     if std::mem::take(&mut this.eaten) {
                                         return;
                                     }
-                                    if this.asking {
-                                        this.stop_asking(window, cx);
-                                    }
                                     this.act(act, window, cx)
                                 })),
                         );
@@ -386,9 +383,6 @@ impl RunWidget {
     ) -> Stateful<Div> {
         let act = word.act;
         let id = match act {
-            Act::StopThis => "run-widget-stop-this",
-            Act::StopAll => "run-widget-stop-all",
-            Act::StopAfterThis => "run-widget-stop-after",
             Act::Resume => "run-widget-resume",
             Act::RunFailedAgain => "run-widget-again",
             Act::VarySeed => "run-widget-vary",
@@ -403,7 +397,7 @@ impl RunWidget {
             .bg(theme::hsla(tk::menu_highlight(false)))
             .hover(|s| s.bg(theme::hsla(tk::hover_of(tk::menu_highlight(false)))))
             .active(|s| s.bg(theme::color(ColorRole::Field)))
-            // The answer Enter gives is marked, however the question was opened.
+            // The button that has the keyboard is marked, however it came there.
             .focus(|s| s.border_color(theme::color(ColorRole::Accent)))
             .whitespace_nowrap()
             .font_weight(FontWeight::SEMIBOLD)
@@ -422,9 +416,6 @@ impl RunWidget {
                 if std::mem::take(&mut this.eaten) {
                     return;
                 }
-                if this.asking {
-                    this.stop_asking(window, cx);
-                }
                 this.act(act, window, cx);
             }))
     }
@@ -442,11 +433,8 @@ impl RunWidget {
                 Icon::PauseFilled,
             ),
             Glyph::Stop => ("run-widget-stop", "Stop", Icon::StopFilled),
-            Glyph::Close(None) => ("run-widget-close", "Go on", Icon::Close),
-            Glyph::Close(Some(Act::LetGo)) => {
-                ("run-widget-close", "Let these runs go", Icon::Close)
-            }
-            Glyph::Close(Some(_)) => ("run-widget-close", "Close", Icon::Close),
+            Glyph::Close(Act::LetGo) => ("run-widget-close", "Let these runs go", Icon::Close),
+            Glyph::Close(_) => ("run-widget-close", "Close", Icon::Close),
         };
         self.quiet_button(id, name, focus, Hint::Deck(name), cx)
             .size(scaled(pill::GLYPH_BUTTON))
@@ -464,8 +452,7 @@ impl RunWidget {
                     Glyph::Stop => {
                         this.press_stop(window, cx);
                     }
-                    Glyph::Close(None) => this.stop_asking(window, cx),
-                    Glyph::Close(Some(act)) => this.act(act, window, cx),
+                    Glyph::Close(act) => this.act(act, window, cx),
                 }
             }))
     }

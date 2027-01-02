@@ -1,6 +1,6 @@
 [project]
 name = "graft-3d-nodes"
-version = "0.1.5"
+version = "0.1.6"
 description = "Graft 3D nodes: the mesh value with GLB/OBJ export and previews, 3D Gaussian splats with PLY/SPZ files and a rasteriser, and TRELLIS.2 image-to-3D stages."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
@@ -36,7 +36,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_3d.**.nodes", "graft_3d.cards"]
 # Shares the core pack's environment group; the nodes use the core pack's loading, attention and saving helpers.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 archs = [
     # TRELLIS.2 networks (sparse-structure flow and its decoder, shape and texture structured-latent flows).
     { id = "trellis2", title = "TRELLIS.2", latent = { channels = 32, downscale = 16 } },

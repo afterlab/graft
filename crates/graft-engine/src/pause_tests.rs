@@ -116,6 +116,10 @@ impl Bench {
                 }),
                 doc: Some(doc.into()),
                 files: Vec::new(),
+                holding: Default::default(),
+                by: None,
+                values: Default::default(),
+                shown: Default::default(),
             });
         }
         ids

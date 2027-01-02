@@ -127,9 +127,7 @@ async fn parts_that_go_missing_come_back_and_no_workflow_loses_anything() {
     // A node only a newer Graft has: it says which, and the entry that knows it stays when saved here.
     let newer = graph("9.9.9", "Later");
     assert!(engine.check_requires(&newer.requires).needs.is_empty());
-    let source = GraphSource::Graph {
-        graph: newer.clone(),
-    };
+    let source = GraphSource::graph(newer.clone());
     let found = engine.validate(source).await.unwrap();
     let unknown = found.0.iter().find(|d| d.code == "node.unknown").unwrap();
     assert!(

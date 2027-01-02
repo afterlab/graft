@@ -21,10 +21,10 @@ pub(crate) fn group(flat: &Flat, t: &Typed) -> Groups {
         members: Vec::new(),
     };
     for &i in t.order.iter().filter(|&&i| flat.nodes[i].alive) {
-        let Some(typing) = t.typing[i].as_ref().filter(|ty| ty.mapped) else {
+        if !t.typing[i].as_ref().is_some_and(|ty| ty.mapped) {
             continue;
-        };
-        let is_map = |p: &PortName| matches!(typing.links.get(p), Some(Ok(Coercion::ImplicitMap)));
+        }
+        let is_map = |p: &PortName| t.runs_over(i, p);
         let node = &flat.nodes[i];
         let feeding: BTreeSet<usize> = node
             .inputs

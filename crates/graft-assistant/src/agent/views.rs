@@ -1,4 +1,4 @@
-//! The pictures of workflows the assistant looked at: files the chat shows at the line of that step, and the program of
+//! The pictures of workflows and results the assistant looked at: files the chat shows at the line of that step, and the program of
 //! another vendor is sent. They go with their chat, and the oldest when there are many.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -18,11 +18,18 @@ fn folder(data_dir: &Path) -> PathBuf {
 /// Writes one, as the tool gave it (PNG in base64).
 pub(super) fn keep(data_dir: &Path, picture: &str) -> io::Result<PathBuf> {
     let png = STANDARD.decode(picture).map_err(io::Error::other)?;
+    write(data_dir, &png, "image/png")
+}
+
+/// Writes one of this type, PNG or JPEG.
+pub(super) fn write(data_dir: &Path, picture: &[u8], mime: &str) -> io::Result<PathBuf> {
     let folder = folder(data_dir);
     std::fs::create_dir_all(&folder)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let path = folder.join(format!("{:020}.png", now.map_or(0, |d| d.as_nanos())));
-    std::fs::write(&path, png)?;
+    let ending = if mime == "image/jpeg" { "jpg" } else { "png" };
+    let name = format!("{:020}.{ending}", now.map_or(0, |d| d.as_nanos()));
+    let path = folder.join(name);
+    std::fs::write(&path, picture)?;
     // Their names sort by time.
     let all = std::fs::read_dir(&folder)?.flatten().map(|f| f.path());
     let mut all: Vec<PathBuf> = all.collect();

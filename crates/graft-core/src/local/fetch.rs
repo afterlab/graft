@@ -169,6 +169,13 @@ impl Transfers {
         }
     }
 
+    /// Whether every download that runs was told to stop.
+    #[cfg(test)]
+    pub fn stopping(&self) -> bool {
+        let running = lock(&self.running);
+        running.values().all(|t| t.stop.load(Ordering::Relaxed))
+    }
+
     /// One less wants it. Whether it was the last.
     fn leave(&self, t: &Transfer, stop: &Arc<AtomicBool>) -> bool {
         let _running = lock(&self.running);
@@ -373,7 +380,11 @@ impl LocalEngine {
 
     /// Whether `bytes` more can be downloaded, and what Graft leaves free. Asks the disk each time.
     pub fn download_room(&self) -> DownloadRoom {
-        let folder = self.download_folder();
+        self.room_in(self.download_folder())
+    }
+
+    /// The same for any folder models are brought into.
+    pub(super) fn room_in(&self, folder: PathBuf) -> DownloadRoom {
         let keep = self.storage_limits().keep_free;
         let keep_free = match () {
             // A command stops only when the disk is as good as full (as its queue does).
@@ -384,7 +395,7 @@ impl LocalEngine {
         DownloadRoom {
             free: free_bytes(&folder),
             keep_free,
-            promised: self.promised(&[]),
+            promised: self.promised_in(&folder, &[]),
             folder,
         }
     }

@@ -13,12 +13,14 @@ workspace = true
 [dependencies]
 graft-core.workspace = true
 graft-engine.workspace = true
+# Results that are an SVG are drawn (`look`).
+graft-std.workspace = true
 rmcp.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["jpeg", "webp"] }
 tracing.workspace = true
 async-trait.workspace = true
 base64 = "0.22"
@@ -26,6 +28,8 @@ base64 = "0.22"
 graft-tokens.workspace = true
 resvg.workspace = true
 imagesize.workspace = true
+# The curve of a sound (`look`), as graft-assets and the window read them.
+symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "mp3", "ogg", "vorbis", "pcm"] }
 
 [dev-dependencies]
 graft-ipc.workspace = true
@@ -33,3 +37,4 @@ tokio.workspace = true
 # For the stub engine shared with graft-ipc's examples.
 async-channel.workspace = true
 png.workspace = true
+tracing-subscriber.workspace = true

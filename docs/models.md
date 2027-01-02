@@ -28,7 +28,7 @@ The arrow keys go from card to card, Enter opens a page, Esc and Alt+Left go bac
 **Installed** in the library lists what is on this PC, one line for each model with all its files, and your own files below: what it makes, its size,
 when a run last used it, which workflows use it and where it lies.
 
-![Installed: the models on this PC with size, last use, workflows and folder](images/installed-models.jpg)
+![Installed: the models on this PC with their size, when a run last used them and which workflows use them](images/installed-models.jpg)
 
 - Search, pick a type, and sort by last use, size or name. A click opens the model's page; that of a file of your own has its picture (one beside the file, or one
   you choose), trigger words, notes and the start values it sets when you pick it.
@@ -342,6 +342,9 @@ for 249 files, among them those of nearly all workflows Graft ships with, it has
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
+
+A model file you already have outside Graft's folders can be brought in by the Assistant or an agent: give its path. It says what the file is and where it would go,
+and after your yes copies, moves or links it; nothing is overwritten ([MCP](mcp.md#memory-and-model-files)).
 
 To get everything a workflow needs at once, press **Download all** under "This workflow needs" in the Models tab, or ask the assistant to
 "install what this workflow needs". The button names the size of all of it; the assistant shows one list (names, sizes, sources, licences and

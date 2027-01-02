@@ -107,7 +107,7 @@ impl CompareView {
                 .children(self.typing.stop.is_focused(window).then(|| numeric::outline(TextAlign::Right)))
                 .child(div().absolute().size_0().track_focus(&self.typing.stop))
                 .child(label(text, tk::ColorRole::Foreground))
-                .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Click to type a number (0 to 100)").build(window, cx))
+                .tooltip(|window, cx| crate::tip::Tooltip::new("Click to type a number (0 to 100)").build(window, cx))
                 .on_mouse_down(MouseButton::Left, |_, window, cx| {
                     window.prevent_default();
                     cx.stop_propagation();

@@ -48,7 +48,7 @@ which names are secrets. A chip beside the name says "secret" or "plain", or "no
 under (a click opens Preferences > Variables with that name ready).
 
 <p align="center">
-  <img src="images/variable-picker.jpg" alt="A Variable node with the list of saved variables open under its Name field: API_KEY (secret) and API_URL">
+  <img src="images/variable-picker.jpg" alt="A workflow that sends a picture to an API. A Variable node has the list of saved variables open under its Name field: API_KEY (secret) and API_URL">
 </p>
 
 The **fields** of an HTTP request are edited as rows, not as JSON: click the Fields row and the rows editor opens. Each row
@@ -76,7 +76,7 @@ Saving a workflow from outside on this computer before its first run does not ma
 have said Run. A workflow you made or copied here never asks.
 
 <p align="center">
-  <img src="images/publish-question.jpg" alt="The question before a workflow from outside runs: it will contact files.example.net, the host of the address in variable API_URL, with Cancel and Run">
+  <img src="images/publish-question.jpg" alt="The question before a workflow from outside runs: it will contact api.example.com, the host of the address in variable API_URL, with Cancel and Run">
 </p>
 
 The question belongs to the window. `graft run` sends without asking, as it does for every side-effect node, and a run an agent starts over

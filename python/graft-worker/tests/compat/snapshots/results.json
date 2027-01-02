@@ -66,6 +66,13 @@
             "title": {"type": "string", "required": true},
             "bytes": {"type": "integer", "required": true, "min": 0}
           },
+          "import_model": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true},
+            "bytes": {"type": "integer", "required": true, "min": 0},
+            "how": {"type": "ImportHow", "required": true},
+            "can_run_code": {"type": "boolean"}
+          },
           "asset_change": {
             "action": {"type": "AssetAction", "required": true},
             "name": {"type": "string", "required": true},
@@ -77,6 +84,15 @@
             "goes_to": {"type": "string | null"},
             "name": {"type": "string | null"},
             "files": {"type": "list<string>"}
+          },
+          "runs": {
+            "action": {"type": "RunsQuestion", "required": true},
+            "count": {"type": "integer", "required": true, "min": 0},
+            "workflow": {"type": "string", "required": true}
+          },
+          "result_read": {
+            "agent": {"type": "string", "required": true},
+            "goes_to": {"type": "string | null"}
           }
         }
       },
@@ -369,7 +385,8 @@
           "port_label": {"type": "string | null"},
           "hint": {"type": "string | null", "required": true},
           "fix": {"type": "Transaction | null", "required": true},
-          "download": {"type": "DeclaredModelRef | null"}
+          "download": {"type": "DeclaredModelRef | null"},
+          "id": {"type": "string | null"}
         }
       },
       "DownloadPlan": {
@@ -572,6 +589,22 @@
           "remove_subgraph": {
             "id": {"type": "string", "required": true}
           },
+          "copy_subgraph": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "subgraph": {"type": "string | null", "required": true}
+          },
+          "change_sockets": {
+            "id": {"type": "string", "required": true},
+            "add_inputs": {"type": "list<NewInput>"},
+            "add_outputs": {"type": "list<NewOutput>"},
+            "rename_inputs": {"type": "map<string>"},
+            "rename_outputs": {"type": "map<string>"},
+            "remove_inputs": {"type": "list<string>"},
+            "remove_outputs": {"type": "list<string>"},
+            "order_inputs": {"type": "list<string>"},
+            "order_outputs": {"type": "list<string>"}
+          },
           "expose_input": {
             "input": {"type": "InterfaceInput", "required": true}
           },
@@ -770,6 +803,7 @@
           "recipe": {"type": "RecipeMeta | null"}
         }
       },
+      "HeldFor": {"values": ["requests", "files"]},
       "ImplSpec": {
         "fields": {
           "worker": {"type": "WorkerKind", "required": true},
@@ -778,6 +812,7 @@
           "platforms": {"type": "list<Platform>", "required": true, "default": []}
         }
       },
+      "ImportHow": {"values": ["copy", "move", "link"]},
       "Input": {
         "variants": {
           "from": {
@@ -951,6 +986,18 @@
           "version": {"type": "string", "required": true}
         }
       },
+      "NewInput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "to": {"type": "string", "required": true}
+        }
+      },
+      "NewOutput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "from": {"type": "string", "required": true}
+        }
+      },
       "Node": {
         "fields": {
           "type": {"type": "string", "required": true},
@@ -1009,6 +1056,7 @@
           "pure": {"type": "boolean", "required": true, "default": false},
           "effect": {"type": "EffectSpec | null", "required": true},
           "output_node": {"type": "boolean", "required": true, "default": false},
+          "writes": {"type": "Writes | null"},
           "deprecated": {"type": "string | null", "required": true},
           "migrations": {"type": "list<Migration>", "required": true, "default": []},
           "comfy": {"type": "ComfyAlias | null", "required": true},
@@ -1411,6 +1459,12 @@
             "node": {"type": "string", "required": true},
             "message": {"type": "string", "required": true}
           },
+          "node_held": {
+            "job": {"type": "string", "required": true},
+            "node": {"type": "string", "required": true},
+            "held": {"type": "HeldFor", "required": true},
+            "why": {"type": "string", "required": true}
+          },
           "job_finished": {
             "job": {"type": "string", "required": true},
             "status": {"type": "JobStatus", "required": true},
@@ -1433,6 +1487,7 @@
           }
         }
       },
+      "RunsQuestion": {"values": ["start", "cancel", "first", "free_memory"]},
       "ScopeContents": {
         "fields": {
           "nodes": {"type": "map<Node>", "required": true},
@@ -1636,7 +1691,8 @@
           }
         }
       },
-      "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]}
+      "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]},
+      "Writes": {"values": ["session"]}
     }
   },
   "tools": {
@@ -1645,19 +1701,29 @@
       "check_plugins": "PluginCheck",
       "close_document": "Closed",
       "describe_node": "NodeDescription",
+      "describe_node @sub": "SubgraphAbout",
       "download_models": "ModelDownloadReport",
       "edit_asset": "string",
       "edit_graph": "Edited",
       "error": "CoreError",
       "export_workflow": "BundleReport",
       "get_graph": "GraphAnswer",
+      "get_graph against": "AgainstAnswer",
+      "get_graph edit": "EditAnswer",
+      "get_graph lines": "GraphLines",
+      "get_graph since": "SinceAnswer",
+      "get_graph text": "TextPage",
       "get_outputs": "Outputs",
+      "import_model": "ImportAnswer",
       "install_plugin": "Installed",
       "installed_models": "InstalledAnswer",
       "job_status": "JobAnswer",
+      "job_status brief": "JobBrief",
+      "job_status log": "RunLog",
       "list_assets": "string",
       "list_declared_models": "list<DeclaredModelRow>",
       "list_documents": "list<DocInfo>",
+      "list_documents saved": "list<SavedWorkflow>",
       "list_downloads": "list<Preparation>",
       "list_model_cards": "list<ModelCardRow>",
       "list_models": "list<ModelRow>",
@@ -1666,6 +1732,7 @@
       "list_templates": "list<TemplateRow>",
       "list_variables": "list<VariableName>",
       "mark_outputs": "Marked",
+      "memory": "MemoryReport",
       "open_graph": "Opened",
       "open_template": "Opened",
       "plugin_capabilities": "Capabilities",
@@ -1673,6 +1740,8 @@
       "plugin_versions": "PluginVersions",
       "prepare_workflow": "Prepared",
       "queue": "QueueStatus",
+      "queue list": "RunsPage",
+      "queue retry": "RunsChanged",
       "reload_plugins": "ReloadReport",
       "run": "RunAnswer",
       "save_graph": "Saved",
@@ -1682,12 +1751,21 @@
       "sync_plugins": "SyncReport",
       "tidy_workflow": "Tidied",
       "validate_graph": "Validated",
+      "view_result": "ViewedResults",
       "view_workflow": "Viewed"
     },
     "types": {
       "Activated": {
         "fields": {
           "active": {"type": "string", "required": true}
+        }
+      },
+      "AgainstAnswer": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "against": {"type": "string", "required": true},
+          "changes": {"type": "Changes", "required": true}
         }
       },
       "ApprovalKind": {
@@ -1726,6 +1804,13 @@
             "title": {"type": "string", "required": true},
             "bytes": {"type": "integer", "required": true, "min": 0}
           },
+          "import_model": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true},
+            "bytes": {"type": "integer", "required": true, "min": 0},
+            "how": {"type": "ImportHow", "required": true},
+            "can_run_code": {"type": "boolean"}
+          },
           "asset_change": {
             "action": {"type": "AssetAction", "required": true},
             "name": {"type": "string", "required": true},
@@ -1737,6 +1822,15 @@
             "goes_to": {"type": "string | null"},
             "name": {"type": "string | null"},
             "files": {"type": "list<string>"}
+          },
+          "runs": {
+            "action": {"type": "RunsQuestion", "required": true},
+            "count": {"type": "integer", "required": true, "min": 0},
+            "workflow": {"type": "string", "required": true}
+          },
+          "result_read": {
+            "agent": {"type": "string", "required": true},
+            "goes_to": {"type": "string | null"}
           }
         }
       },
@@ -1841,6 +1935,20 @@
           }
         }
       },
+      "BatchRow": {
+        "fields": {
+          "batch": {"type": "RunRef", "required": true},
+          "workflow": {"type": "string", "required": true},
+          "by": {"type": "string | null"},
+          "total": {"type": "integer", "required": true, "min": 0},
+          "done": {"type": "integer", "required": true, "min": 0},
+          "failed": {"type": "integer", "required": true, "min": 0},
+          "cancelled": {"type": "integer", "required": true, "min": 0},
+          "running": {"type": "integer", "required": true, "min": 0},
+          "waiting": {"type": "integer", "required": true, "min": 0},
+          "left_ms": {"type": "integer | null", "min": 0}
+        }
+      },
       "BindRule": {
         "variants": {
           "from_input": {
@@ -1862,6 +1970,28 @@
           "path": {"type": "string | null"}
         }
       },
+      "BriefError": {
+        "fields": {
+          "node": {"type": "string | null"},
+          "kind": {"type": "string", "required": true},
+          "message": {"type": "string", "required": true},
+          "fix": {"type": "Transaction | null"}
+        }
+      },
+      "BriefOutput": {
+        "fields": {
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string", "required": true},
+          "path": {"type": "string", "required": true}
+        }
+      },
+      "BriefProgress": {
+        "fields": {
+          "node": {"type": "string | null"},
+          "done": {"type": "integer", "required": true, "min": 0},
+          "of": {"type": "integer", "required": true, "min": 0}
+        }
+      },
       "BundleFile": {
         "fields": {
           "path": {"type": "string", "required": true},
@@ -1878,10 +2008,24 @@
         }
       },
       "CachePolicy": {"values": ["memory", "disk", "none", "passthrough"]},
+      "CallPlace": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true}
+        }
+      },
       "Capabilities": {
         "fields": {
           "resolved": {"type": "ResolvedPlugin", "required": true},
           "capabilities": {"type": "PluginCapabilities", "required": true}
+        }
+      },
+      "CardUse": {
+        "fields": {
+          "name": {"type": "string | null"},
+          "vram": {"type": "MemUse", "required": true},
+          "busy": {"type": "integer | null", "min": 0, "max": 255},
+          "celsius": {"type": "integer | null", "min": -32768, "max": 32767}
         }
       },
       "ChangeKind": {"values": ["added", "updated", "removed", "unchanged"]},
@@ -1899,9 +2043,19 @@
           "meta_changed": {"type": "boolean", "required": true}
         }
       },
+      "Changes": {
+        "fields": {
+          "nodes_added": {"type": "list<NodePlace>"},
+          "nodes_removed": {"type": "list<NodePlace>"},
+          "nodes_changed": {"type": "list<FieldChange>"},
+          "inputs_changed": {"type": "list<InputChange>"},
+          "other": {"type": "list<string>"}
+        }
+      },
       "Closed": {
         "fields": {
-          "closed": {"type": "string", "required": true}
+          "closed": {"type": "string", "required": true},
+          "kept": {"type": "boolean"}
         }
       },
       "CoalesceKey": {"type": "string"},
@@ -1958,6 +2112,13 @@
         }
       },
       "CurveChannels": {"values": ["master", "rgb"]},
+      "CutLink": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "from": {"type": "string", "required": true},
+          "to": {"type": "string", "required": true}
+        }
+      },
       "DeclaredModelRef": {
         "fields": {
           "plugin": {"type": "string", "required": true},
@@ -1999,10 +2160,19 @@
           "port_label": {"type": "string | null"},
           "hint": {"type": "string | null", "required": true},
           "fix": {"type": "Transaction | null", "required": true},
-          "download": {"type": "DeclaredModelRef | null"}
+          "download": {"type": "DeclaredModelRef | null"},
+          "id": {"type": "string | null"}
         }
       },
       "Diagnostics": {"type": "list<Diagnostic>"},
+      "DiskHolds": {"values": ["outputs", "models"]},
+      "DiskUse": {
+        "fields": {
+          "holds": {"type": "DiskHolds", "required": true},
+          "path": {"type": "string", "required": true},
+          "free": {"type": "integer", "required": true, "min": 0}
+        }
+      },
       "DocInfo": {
         "fields": {
           "doc": {"type": "string", "required": true},
@@ -2027,6 +2197,16 @@
           "path": {"type": "string | null", "required": true},
           "skipped": {"type": "boolean", "required": true, "default": false},
           "error": {"type": "DownloadError | null", "required": true}
+        }
+      },
+      "EditAnswer": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "edit": {"type": "string", "required": true},
+          "label": {"type": "string", "required": true},
+          "origin": {"type": "Origin", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "changes": {"type": "Changes", "required": true}
         }
       },
       "EditError": {
@@ -2257,6 +2437,22 @@
           "remove_subgraph": {
             "id": {"type": "string", "required": true}
           },
+          "copy_subgraph": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "subgraph": {"type": "string | null", "required": true}
+          },
+          "change_sockets": {
+            "id": {"type": "string", "required": true},
+            "add_inputs": {"type": "list<NewInput>"},
+            "add_outputs": {"type": "list<NewOutput>"},
+            "rename_inputs": {"type": "map<string>"},
+            "rename_outputs": {"type": "map<string>"},
+            "remove_inputs": {"type": "list<string>"},
+            "remove_outputs": {"type": "list<string>"},
+            "order_inputs": {"type": "list<string>"},
+            "order_outputs": {"type": "list<string>"}
+          },
           "expose_input": {
             "input": {"type": "InterfaceInput", "required": true}
           },
@@ -2306,6 +2502,15 @@
           }
         }
       },
+      "EditSummary": {
+        "fields": {
+          "nodes_modified": {"type": "integer", "required": true, "min": 0},
+          "links_changed": {"type": "integer", "required": true, "min": 0},
+          "problems_resolved": {"type": "integer", "required": true, "min": 0},
+          "problems_introduced": {"type": "integer", "required": true, "min": 0},
+          "problems_remaining": {"type": "integer", "required": true, "min": 0}
+        }
+      },
       "Edited": {
         "fields": {
           "doc": {"type": "string", "required": true},
@@ -2314,7 +2519,11 @@
           "changes": {"type": "ChangeSet", "required": true},
           "diagnostics": {"type": "list<Diagnostic>", "required": true},
           "fitting": {"type": "list<Fitting>"},
-          "assets": {"type": "list<string>"}
+          "assets": {"type": "list<string>"},
+          "applied": {"type": "boolean | null"},
+          "edit": {"type": "string | null"},
+          "summary": {"type": "EditSummary | null"},
+          "kept": {"type": "list<Kept>"}
         }
       },
       "EffectSpec": {
@@ -2331,6 +2540,15 @@
           "message": {"type": "string", "required": true},
           "detail": {"type": "string | null", "required": true},
           "fix": {"type": "Transaction | null"}
+        }
+      },
+      "FieldChange": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true},
+          "field": {"type": "string", "required": true},
+          "before": {"type": "any", "required": true},
+          "after": {"type": "any", "required": true}
         }
       },
       "FileKind": {"values": ["picture", "video", "sound", "text", "other"]},
@@ -2387,11 +2605,30 @@
         }
       },
       "FrameWhat": {"values": ["added", "removed", "moved", "fitted", "changed", "kept"]},
+      "Freed": {
+        "fields": {
+          "models": {"type": "list<string>"},
+          "results": {"type": "integer", "required": true, "min": 0},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "in_use": {"type": "list<string>"}
+        }
+      },
       "GraphAnswer": {
         "fields": {
           "doc": {"type": "string", "required": true},
           "revision": {"type": "integer", "required": true, "min": 0},
           "graph": {"type": "GraphView", "required": true},
+          "arrangement": {"type": "list<Arrangement>"},
+          "cut": {"type": "list<CutLink>"},
+          "scopes": {"type": "list<ScopePlace>"},
+          "values": {"type": "map<map<map<InputValue>>>"}
+        }
+      },
+      "GraphLines": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "lines": {"type": "string", "required": true},
           "arrangement": {"type": "list<Arrangement>"}
         }
       },
@@ -2420,6 +2657,14 @@
           "frame_modes": {"type": "list<FrameState>"}
         }
       },
+      "HeldFor": {"values": ["requests", "files"]},
+      "HeldNode": {
+        "fields": {
+          "node": {"type": "string", "required": true},
+          "held": {"type": "HeldFor", "required": true},
+          "why": {"type": "string", "required": true}
+        }
+      },
       "ImplSpec": {
         "fields": {
           "worker": {"type": "WorkerKind", "required": true},
@@ -2428,6 +2673,35 @@
           "platforms": {"type": "list<Platform>", "required": true, "default": []}
         }
       },
+      "ImportAnswer": {
+        "fields": {
+          "found": {"type": "ImportFound", "required": true},
+          "folders": {"type": "list<ImportFolder>", "required": true},
+          "same": {"type": "list<ModelRow>"},
+          "name": {"type": "string", "required": true},
+          "taken": {"type": "string | null"},
+          "note": {"type": "string | null"},
+          "model": {"type": "ModelRow | null"},
+          "preparation": {"type": "string | null"}
+        }
+      },
+      "ImportFolder": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "kind": {"type": "string", "required": true},
+          "free_bytes": {"type": "integer | null", "required": true, "min": 0}
+        }
+      },
+      "ImportFound": {
+        "fields": {
+          "kind": {"type": "string | null", "required": true},
+          "arch": {"type": "string | null", "required": true},
+          "dtype": {"type": "string | null", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "can_run_code": {"type": "boolean"}
+        }
+      },
+      "ImportHow": {"values": ["copy", "move", "link"]},
       "InTrash": {
         "fields": {
           "id": {"type": "string", "required": true},
@@ -2443,6 +2717,21 @@
           "value": {
             "value": {"type": "any", "required": true}
           }
+        }
+      },
+      "InputChange": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "to": {"type": "string", "required": true},
+          "before": {"type": "Input | null", "required": true},
+          "after": {"type": "Input | null", "required": true}
+        }
+      },
+      "InputValue": {
+        "fields": {
+          "is": {"type": "ValueFrom", "required": true},
+          "from": {"type": "string | null"},
+          "value": {"type": "any"}
         }
       },
       "InstallSource": {
@@ -2566,6 +2855,32 @@
           "outputs": {"type": "list<OutputRecord>", "required": true},
           "info": {"type": "object"},
           "paused": {"type": "string | null"},
+          "held": {"type": "list<HeldNode>"},
+          "not_run": {"type": "list<NotRun>"},
+          "values": {"type": "object"},
+          "elapsed_ms": {"type": "integer | null", "min": 0},
+          "approvals": {"type": "list<ApprovalNote>"},
+          "timed_out": {"type": "boolean"}
+        }
+      },
+      "JobBatch": {
+        "fields": {
+          "first": {"type": "string", "required": true},
+          "index": {"type": "integer", "required": true, "min": 0},
+          "total": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "JobBrief": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "status": {"type": "JobStatus", "required": true},
+          "error": {"type": "BriefError | null"},
+          "failed": {"type": "list<NotRun>"},
+          "held": {"type": "list<HeldNode>"},
+          "skipped": {"type": "list<string>"},
+          "running": {"type": "BriefProgress | null"},
+          "paused": {"type": "string | null"},
+          "outputs": {"type": "list<BriefOutput>"},
           "approvals": {"type": "list<ApprovalNote>"},
           "timed_out": {"type": "boolean"}
         }
@@ -2581,10 +2896,28 @@
           "error": {"type": "ErrorSummary | null", "required": true},
           "outputs": {"type": "list<OutputRecord>", "required": true},
           "info": {"type": "object"},
-          "paused": {"type": "string | null"}
+          "paused": {"type": "string | null"},
+          "held": {"type": "list<HeldNode>"},
+          "not_run": {"type": "list<NotRun>"},
+          "values": {"type": "object"},
+          "elapsed_ms": {"type": "integer | null", "min": 0}
         }
       },
       "JobStatus": {"values": ["queued", "compiling", "running", "succeeded", "failed", "cancelled"]},
+      "Kept": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "what": {"type": "string", "required": true},
+          "why": {"type": "string", "required": true}
+        }
+      },
+      "KeptResults": {
+        "fields": {
+          "count": {"type": "integer", "required": true, "min": 0},
+          "ram_bytes": {"type": "integer", "required": true, "min": 0},
+          "vram_bytes": {"type": "integer", "required": true, "min": 0}
+        }
+      },
       "Laid": {
         "fields": {
           "name": {"type": "string", "required": true},
@@ -2611,9 +2944,34 @@
           "mark": {"type": "OutputMark | null"}
         }
       },
+      "LoadedModel": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "tier": {"type": "Tier", "required": true},
+          "in_use": {"type": "boolean", "required": true}
+        }
+      },
       "Marked": {
         "fields": {
           "marked": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "MemUse": {
+        "fields": {
+          "used": {"type": "integer", "required": true, "min": 0},
+          "total": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "MemoryReport": {
+        "fields": {
+          "card": {"type": "CardUse | null"},
+          "ram": {"type": "MemUse | null"},
+          "disks": {"type": "list<DiskUse>", "required": true},
+          "models": {"type": "list<LoadedModel>", "required": true},
+          "more_models": {"type": "integer", "min": 0},
+          "results": {"type": "KeptResults", "required": true},
+          "freed": {"type": "Freed | null"}
         }
       },
       "Migration": {
@@ -2697,11 +3055,22 @@
           "template": {"type": "string | null", "required": true}
         }
       },
+      "ModelDefaults": {
+        "fields": {
+          "sampler": {"type": "string | null"},
+          "scheduler": {"type": "string | null"},
+          "steps": {"type": "integer | null", "min": 0},
+          "cfg": {"type": "number | null"},
+          "cfg_from_1": {"type": "boolean"},
+          "shift": {"type": "number | null"}
+        }
+      },
       "ModelDownloadReport": {
         "fields": {
           "outcomes": {"type": "list<DownloadOutcome>", "required": true}
         }
       },
+      "ModelMatch": {"values": ["exact", "compatible", "similar"]},
       "ModelRef": {
         "fields": {
           "sha256": {"type": "string | null"},
@@ -2725,7 +3094,10 @@
           "size": {"type": "integer", "required": true, "min": 0},
           "sha256": {"type": "string | null", "required": true},
           "folder": {"type": "boolean", "required": true},
-          "path": {"type": "string", "required": true}
+          "path": {"type": "string", "required": true},
+          "match": {"type": "ModelMatch | null"},
+          "trigger_words": {"type": "list<string>"},
+          "defaults": {"type": "ModelDefaults | null"}
         }
       },
       "ModelSource": {
@@ -2753,6 +3125,18 @@
         }
       },
       "NeedState": {"values": ["missing", "different"]},
+      "NewInput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "to": {"type": "string", "required": true}
+        }
+      },
+      "NewOutput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "from": {"type": "string", "required": true}
+        }
+      },
       "Node": {
         "fields": {
           "type": {"type": "string", "required": true},
@@ -2780,6 +3164,7 @@
           "pure": {"type": "boolean", "required": true, "default": false},
           "effect": {"type": "EffectSpec | null", "required": true},
           "output_node": {"type": "boolean", "required": true, "default": false},
+          "writes": {"type": "Writes | null"},
           "deprecated": {"type": "string | null", "required": true},
           "migrations": {"type": "list<Migration>", "required": true, "default": []},
           "comfy": {"type": "ComfyAlias | null", "required": true},
@@ -2816,6 +3201,9 @@
         }
       },
       "NodeMode": {"values": ["active", "bypass", "muted"]},
+      "NodePlace": {
+        "fields": {"scope": {"type": "string", "required": true}, "node": {"type": "string", "required": true}, "type": {"type": "string", "required": true}}
+      },
       "NodeRunState": {
         "variants": {
           "queued": {},
@@ -2848,6 +3236,12 @@
           }
         }
       },
+      "NotRun": {
+        "fields": {
+          "node": {"type": "string", "required": true},
+          "why": {"type": "string", "required": true}
+        }
+      },
       "Note": {
         "fields": {
           "rect": {"type": "[number, number, number, number]", "required": true},
@@ -2858,7 +3252,8 @@
       "Nothing": {"type": "object"},
       "Opened": {
         "fields": {
-          "doc": {"type": "string", "required": true}
+          "doc": {"type": "string", "required": true},
+          "left_out": {"type": "list<string>"}
         }
       },
       "Origin": {
@@ -3238,6 +3633,44 @@
           "preparation": {"type": "Preparation | null"}
         }
       },
+      "ProblemExample": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "scope": {"type": "string", "required": true},
+          "node": {"type": "string | null"},
+          "port": {"type": "string | null"},
+          "message": {"type": "string", "required": true}
+        }
+      },
+      "ProblemGroup": {
+        "fields": {
+          "code": {"type": "string", "required": true},
+          "severity": {"type": "Severity", "required": true},
+          "count": {"type": "integer", "required": true, "min": 0},
+          "cause": {"type": "string | null"},
+          "causes": {"type": "integer", "min": 0},
+          "scopes": {"type": "list<string>", "required": true},
+          "more_scopes": {"type": "integer", "min": 0},
+          "calls": {"type": "integer", "min": 0},
+          "examples": {"type": "list<ProblemExample>", "required": true}
+        }
+      },
+      "ProblemSummary": {
+        "fields": {
+          "errors": {"type": "integer", "required": true, "min": 0},
+          "warnings": {"type": "integer", "required": true, "min": 0},
+          "infos": {"type": "integer", "required": true, "min": 0},
+          "groups": {"type": "list<ProblemGroup>", "required": true},
+          "more_groups": {"type": "integer", "min": 0}
+        }
+      },
+      "PromptFact": {
+        "fields": {
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string", "required": true},
+          "text": {"type": "string", "required": true}
+        }
+      },
       "QueueFault": {
         "fields": {
           "job": {"type": "string", "required": true},
@@ -3365,6 +3798,7 @@
           "chain": {"type": "boolean", "required": true, "default": false}
         }
       },
+      "ResultRef": {"type": "string"},
       "RowCell": {
         "variants": {
           "model": {
@@ -3388,14 +3822,88 @@
       "RunAnswer": {
         "fields": {
           "job_ids": {"type": "list<string>", "required": true},
+          "batch": {"type": "RunRef | null"},
           "status": {"type": "JobStatus | null"},
           "jobs": {"type": "list<JobSnapshot> | null"},
-          "approvals": {"type": "list<ApprovalNote>"}
+          "approvals": {"type": "list<ApprovalNote>"},
+          "held": {"type": "list<HeldNode>"}
         }
       },
+      "RunLeft": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "why": {"type": "string", "required": true}
+        }
+      },
+      "RunLog": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "status": {"type": "JobStatus", "required": true},
+          "cause": {"type": "ErrorSummary | null"},
+          "warnings": {"type": "list<RunWarning>"},
+          "lines": {"type": "list<string>", "required": true},
+          "more": {"type": "integer", "min": 0}
+        }
+      },
+      "RunPath": {
+        "fields": {
+          "runs": {"type": "list<string>", "required": true},
+          "more_runs": {"type": "integer", "min": 0},
+          "more_not_run": {"type": "integer", "min": 0},
+          "held": {"type": "list<HeldNode>"},
+          "not_run": {"type": "list<NotRun>"},
+          "missing": {"type": "list<string>"}
+        }
+      },
+      "RunRef": {"type": "string"},
+      "RunRow": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "batch": {"type": "JobBatch | null"},
+          "workflow": {"type": "string", "required": true},
+          "by": {"type": "string | null"},
+          "status": {"type": "JobStatus", "required": true},
+          "node": {"type": "string | null"},
+          "step": {"type": "[integer, integer] | null"},
+          "elapsed_ms": {"type": "integer | null", "min": 0},
+          "error": {"type": "string | null"},
+          "values": {"type": "object"}
+        }
+      },
+      "RunWarning": {
+        "fields": {
+          "node": {"type": "string", "required": true},
+          "message": {"type": "string", "required": true}
+        }
+      },
+      "RunsChanged": {
+        "fields": {
+          "jobs": {"type": "list<string>", "required": true},
+          "new": {"type": "list<string>"},
+          "left": {"type": "list<RunLeft>"}
+        }
+      },
+      "RunsPage": {
+        "fields": {
+          "paused": {"type": "QueuePause | null"},
+          "running": {"type": "integer", "required": true, "min": 0},
+          "waiting": {"type": "integer", "required": true, "min": 0},
+          "batches": {"type": "list<BatchRow>"},
+          "runs": {"type": "list<RunRow>", "required": true},
+          "more": {"type": "integer", "min": 0}
+        }
+      },
+      "RunsQuestion": {"values": ["start", "cancel", "first", "free_memory"]},
       "Saved": {
         "fields": {
           "path": {"type": "string", "required": true}
+        }
+      },
+      "SavedWorkflow": {
+        "fields": {
+          "title": {"type": "string", "required": true},
+          "path": {"type": "string", "required": true},
+          "modified": {"type": "string", "required": true}
         }
       },
       "ScopeContents": {
@@ -3416,6 +3924,13 @@
           "run_count": {"type": "integer | null", "min": 0}
         }
       },
+      "ScopePlace": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "called_by": {"type": "list<CallPlace>", "required": true}
+        }
+      },
       "ScopeSnapshot": {
         "fields": {
           "scope": {"type": "string", "required": true},
@@ -3434,7 +3949,26 @@
         }
       },
       "Severity": {"values": ["info", "warning", "error"]},
+      "SinceAnswer": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "since": {"type": "integer", "required": true, "min": 0},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "too_old": {"type": "boolean"},
+          "changes": {"type": "Changes", "required": true, "default": {}},
+          "problems_new": {"type": "list<Diagnostic>"},
+          "problems_gone": {"type": "list<string>"},
+          "selection": {"type": "Selection", "required": true, "default": {"items": [], "primary": null}}
+        }
+      },
       "SourceKind": {"values": ["git", "path", "link"]},
+      "SourceResult": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string", "required": true}
+        }
+      },
       "Stayed": {
         "fields": {
           "path": {"type": "string", "required": true},
@@ -3447,6 +3981,18 @@
           "inputs": {"type": "list<InterfacePort>", "required": true},
           "outputs": {"type": "list<SubgraphOutput>", "required": true},
           "nodes": {"type": "map<Node>", "required": true}
+        }
+      },
+      "SubgraphAbout": {
+        "fields": {
+          "type": {"type": "string", "required": true},
+          "id": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "inputs": {"type": "list<SubgraphSocket>", "required": true},
+          "outputs": {"type": "list<SubgraphSocket>", "required": true},
+          "inside": {"type": "list<string>", "required": true},
+          "calls": {"type": "list<SubgraphUse>", "required": true}
         }
       },
       "SubgraphHeader": {
@@ -3464,6 +4010,22 @@
           "from": {"type": "string | null"}
         }
       },
+      "SubgraphSocket": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "type": {"type": "string", "required": true},
+          "label": {"type": "string | null"},
+          "default": {"type": "any"},
+          "inner": {"type": "list<string>", "required": true}
+        }
+      },
+      "SubgraphUse": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true},
+          "inputs": {"type": "map<InputValue>", "required": true}
+        }
+      },
       "SyncReport": {
         "fields": {
           "installed": {"type": "list<PluginInfo>", "required": true},
@@ -3477,7 +4039,16 @@
           "title": {"type": "string", "required": true},
           "description": {"type": "string", "required": true},
           "tags": {"type": "list<string>", "required": true},
-          "models": {"type": "list<string>", "required": true}
+          "models": {"type": "list<string>", "required": true},
+          "yours": {"type": "boolean"}
+        }
+      },
+      "TextPage": {
+        "fields": {
+          "text": {"type": "string", "required": true},
+          "chars": {"type": "integer", "required": true, "min": 0},
+          "offset": {"type": "integer", "required": true, "min": 0},
+          "next": {"type": "integer | null", "min": 0}
         }
       },
       "Tidied": {
@@ -3495,6 +4066,7 @@
           "arrangement": {"type": "Arrangement", "required": true}
         }
       },
+      "Tier": {"values": ["gpu", "cpu", "mmap"]},
       "Transaction": {
         "fields": {
           "ops": {"type": "list<EditOp>", "required": true},
@@ -3532,13 +4104,26 @@
           "type": {"type": {"type": "{one_of?: list<string>}", "required": true}}
         }
       },
+      "Unproven": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string | null"},
+          "why": {"type": "string", "required": true},
+          "would_fail": {"type": "list<string>"}
+        }
+      },
       "Validated": {
         "fields": {
           "ok": {"type": "boolean", "required": true},
           "diagnostics": {"type": "Diagnostics", "required": true},
-          "assets": {"type": "list<string>"}
+          "assets": {"type": "list<string>"},
+          "summary": {"type": "ProblemSummary | null"},
+          "path": {"type": "RunPath | null"},
+          "unproven": {"type": "list<Unproven>"}
         }
       },
+      "ValueFrom": {"values": ["link", "own", "default"]},
       "VariableName": {
         "fields": {
           "name": {"type": "string", "required": true},
@@ -3562,6 +4147,47 @@
           "issues": {"type": "list<Issue>", "required": true},
           "more_issues": {"type": "integer", "required": true, "min": 0},
           "blank": {"type": "list<string>"}
+        }
+      },
+      "ViewedResult": {
+        "fields": {
+          "number": {"type": "integer", "required": true, "min": 0},
+          "of": {"type": "ResultRef", "required": true},
+          "job": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string", "required": true},
+          "kind": {"type": "OutputKind", "required": true},
+          "mime": {"type": "string", "required": true},
+          "path": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "width": {"type": "integer | null", "min": 0},
+          "height": {"type": "integer | null", "min": 0},
+          "duration_ms": {"type": "integer | null", "min": 0},
+          "at": {"type": "list<number>"},
+          "scale": {"type": "number | null"},
+          "see_through": {"type": "boolean"},
+          "not_shown": {"type": "string | null"},
+          "text": {"type": "TextPage | null"},
+          "sound": {"type": "object"},
+          "run_ms": {"type": "integer | null", "min": 0},
+          "workflow": {"type": "string"},
+          "prompts": {"type": "list<PromptFact>"},
+          "seeds": {"type": "map<integer>"},
+          "models": {"type": "list<string>"},
+          "values": {"type": "object"},
+          "take_over": {"type": "list<EditOp>"},
+          "not_taken": {"type": "list<string>"},
+          "settings": {"type": "object"},
+          "node_ms": {"type": "map<integer>"},
+          "cached": {"type": "list<string>"},
+          "sources": {"type": "list<SourceResult>"}
+        }
+      },
+      "ViewedResults": {
+        "fields": {
+          "results": {"type": "list<ViewedResult>", "required": true},
+          "size": {"type": "[integer, integer] | null"},
+          "more": {"type": "integer", "min": 0}
         }
       },
       "Viewport": {
@@ -3659,6 +4285,7 @@
         }
       },
       "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]},
+      "Writes": {"values": ["session"]},
       "string": {"type": "string"}
     }
   }

@@ -30,7 +30,9 @@ mod surface;
 mod table;
 mod thumbs;
 mod transfer;
-mod trash;
+#[cfg(test)]
+pub(crate) mod made_up;
+pub(crate) mod trash;
 pub(crate) mod ui;
 mod views;
 

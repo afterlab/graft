@@ -4,8 +4,10 @@
 
 mod cache;
 mod exec;
+pub mod facts;
 mod fault;
 mod hold;
+pub mod holding;
 pub mod jobs;
 mod ledger;
 pub mod limits;
@@ -15,6 +17,8 @@ mod outputs;
 mod pause;
 pub mod png_meta;
 mod queue;
+pub mod records;
+pub mod runs;
 pub mod runtime;
 mod sched;
 mod session;
@@ -23,12 +27,18 @@ pub mod storage;
 mod turns;
 mod value;
 
+#[cfg(test)]
+mod region_tests;
+
+pub use holding::Holding;
 pub use jobs::*;
 pub use limits::ResultLimits;
 pub use manifest::*;
 pub use memory::{
     ClearReport, FreeReport, MemUse, MemoryState, ResidentModel, ResultsUse, UnloadReport,
 };
+pub use records::{Details, DetailsFrom, Records};
+pub use runs::{BatchState, LoggedRun, RunState};
 pub use runtime::*;
 pub use sched::RunOrder;
 pub use step::{StepEvent, StepRequest, StepRun, StepStop, StepWriter};

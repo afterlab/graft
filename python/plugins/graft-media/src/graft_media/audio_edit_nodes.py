@@ -145,6 +145,7 @@ def audio_info(ctx: g.Context, *, audio) -> dict:
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
     view=g.views.compare("a", "b", "audio"),
 )
 def compare_audio(ctx: g.Context, *, a, b, match_loudness) -> dict:

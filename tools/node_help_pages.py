@@ -13,8 +13,10 @@ and graft.flow in crates/graft-std/docs/nodes/, which the app embeds.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,7 +72,13 @@ def main(binary: str, check: bool = False) -> None:
     missing = []
     listed = subprocess.run([binary, "nodes", "list"], check=True, capture_output=True, text=True).stdout.splitlines()
     written = 0
-    for line in listed:
+
+    def describe(line: str) -> dict:
+        return json.loads(subprocess.run([binary, "nodes", "describe", line.split("\t")[0]], check=True, capture_output=True, text=True).stdout)
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:  # each starts Graft, which takes most of a second when it is built for tests
+        specs = list(pool.map(describe, listed))
+    for line, spec in zip(listed, specs):
         ty = line.split("\t")[0]
         plugin = ty.split("@")[0]
         if plugin in RUST:
@@ -79,7 +87,6 @@ def main(binary: str, check: bool = False) -> None:
             folder = dirs[plugin] / "docs" / "nodes"
         else:
             continue
-        spec = json.loads(subprocess.run([binary, "nodes", "describe", ty], check=True, capture_output=True, text=True).stdout)
         target = folder / f"{spec['id']}.md"
         if target.exists():
             continue

@@ -3,7 +3,10 @@
 
 mod calls;
 mod describe;
+mod more;
 mod outside;
+mod runs;
+mod seldom;
 mod stop;
 mod talk;
 mod tools;
@@ -11,8 +14,10 @@ mod turn;
 mod views;
 
 pub use describe::{Describing, NoWords, Words};
+pub use more::{DOOR, MORE};
+pub(crate) use more::{definition as seldom_definition, opened, written as behind_the_door};
 pub use talk::{Event, Snapshot, State, Talk};
-pub use tools::{OPS, TOOLS, definitions};
+pub use tools::{EDIT_OPS, MORE_OPS, TOOLS, definitions};
 
 use crate::{
     chats::{Chats, Head},
@@ -433,6 +438,14 @@ impl Assistant {
 #[cfg(test)]
 mod asset_tests;
 #[cfg(test)]
+mod large;
+#[cfg(test)]
 mod prepare_tests;
 #[cfg(test)]
+mod size_tests;
+#[cfg(test)]
+mod steer_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tool_tests;

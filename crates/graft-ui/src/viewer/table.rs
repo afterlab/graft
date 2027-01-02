@@ -69,9 +69,9 @@ impl OutputsPanel {
         let Some(item) = item else { return Err(format!("Select an output for {which}.")) };
         match &item.manifest {
             ManifestState::Loaded(m) => Ok(m),
-            ManifestState::Unread => Err("Reading the manifest…".into()),
-            ManifestState::Missing => Err(format!("{} has no manifest (no sidecar file and nothing embedded).", item.name)),
-            ManifestState::Invalid(e) => Err(format!("The manifest of {} cannot be read: {e}", item.name)),
+            ManifestState::Unread => Err("Reading the details…".into()),
+            ManifestState::Missing => Err(format!("What made {} is not known: Graft did not save it, or it was changed since.", item.name)),
+            ManifestState::Invalid(e) => Err(format!("The details of {} cannot be read: {e}", item.name)),
         }
     }
 

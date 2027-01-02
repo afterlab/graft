@@ -3,7 +3,7 @@
 //! no port, a key made for this session). The tools themselves run in the app, through the turn: on the chat's document,
 //! in the turn's undo step, with Graft's own questions.
 
-use crate::agent::definitions;
+use crate::agent::{definitions, opened};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use graft_ipc::side::{self, SideListener};
 use rmcp::{
@@ -35,7 +35,7 @@ pub const ENDPOINT: &str = "GRAFT_CHAT";
 pub const KEY: &str = "GRAFT_CHAT_KEY";
 /// The longer side of a result picture the program is shown.
 const PICTURE: u32 = 1_024;
-/// Of a picture of the workflow: its texts are small.
+/// Of a picture of the workflow or of results beside each other: what is in it is small.
 const VIEW: u32 = 1_568;
 const CLOSED: &str = "No message of the user is being answered in Graft now, so nothing was done. Wait for the next message.";
 
@@ -148,15 +148,15 @@ impl ServerHandler for Tools {
         if !self.open.load(Ordering::SeqCst) {
             return Ok(CallToolResponse::Complete(refused()));
         }
-        let side = match &*request.name {
-            "view_workflow" => VIEW,
-            _ => PICTURE,
-        };
         let (answer, told) = oneshot::channel();
         let ask = Ask {
             name: request.name.into_owned(),
             args: Value::Object(request.arguments.unwrap_or_default()),
             answer,
+        };
+        let side = match opened(&ask.name, &ask.args).0.as_str() {
+            "view_workflow" | "view_result" => VIEW,
+            _ => PICTURE,
         };
         let _ = self.asks.send(ask);
         let told = tokio::select! {
@@ -168,9 +168,9 @@ impl ServerHandler for Tools {
             Ok(told) => {
                 let mut content = vec![ContentBlock::text(told.text)];
                 for path in told.pictures {
-                    let small = move || graft_mcp::outputs::thumbnail(&path, side);
-                    if let Ok(Ok(png)) = tokio::task::spawn_blocking(small).await {
-                        content.push(ContentBlock::image(STANDARD.encode(png), "image/png"));
+                    let small = move || picture(&path, side);
+                    if let Ok(Some((bytes, mime))) = tokio::task::spawn_blocking(small).await {
+                        content.push(ContentBlock::image(STANDARD.encode(bytes), mime));
                     }
                 }
                 match told.failed {
@@ -181,6 +181,15 @@ impl ServerHandler for Tools {
         };
         Ok(CallToolResponse::Complete(result))
     }
+}
+
+/// A picture no larger than `side`. A JPEG was made for the program already (`view_result`): as PNG it would be larger.
+fn picture(path: &Path, side: u32) -> Option<(Vec<u8>, &'static str)> {
+    if side == VIEW && path.extension().is_some_and(|e| e == "jpg") {
+        return Some((std::fs::read(path).ok()?, "image/jpeg"));
+    }
+    let png = graft_mcp::outputs::thumbnail(path, side).ok()?;
+    Some((png, "image/png"))
 }
 
 /// [`TOOLS`](crate::agent::TOOLS), as the local model gets them.

@@ -70,11 +70,12 @@ mod tests {
 
     #[test]
     fn a_new_choice_replaces_the_old_one_and_leaves_the_rest_of_the_file() {
-        let start = "# my settings\n[general]\nlanguage = \"en\"\n\n[assistant]\nmodel = \"qwen3.5-4b\"\nfile = \"/old.gguf\"\nenabled = false\n";
+        let start = "# my settings\n[general]\nlanguage = \"en\"\n\n[assistant]\nmodel = \"qwen3.5-4b\"\nfile = \"/old.gguf\"\nenabled = false\nproblem_bytes = 900\n";
         let (text, section) = after(start, Choice::Listed("qwen3.5-9b".into()));
         assert_eq!(section.model.as_deref(), Some("qwen3.5-9b"));
         assert_eq!(section.file, None, "the file named before no longer wins");
         assert!(!section.enabled, "turned off stays off");
+        assert_eq!(section.problem_bytes, 900);
         assert!(text.starts_with("# my settings") && text.contains("language = \"en\""));
         // The recommended one is the absence of a choice; the table stays while it holds `enabled`.
         let (text, section) = after(&text, Choice::Recommended);

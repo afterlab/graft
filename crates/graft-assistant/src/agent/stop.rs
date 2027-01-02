@@ -1,4 +1,5 @@
-//! Stop of one turn: set once, seen by everything that waits.
+//! A word to a turn that goes on, seen by everything that waits: Stop, set once; and that the user said something, until it
+//! is read.
 
 use tokio::sync::watch;
 
@@ -14,6 +15,10 @@ impl Default for Stop {
 impl Stop {
     pub fn set(&self) {
         self.0.send_replace(true);
+    }
+
+    pub fn say(&self, set: bool) {
+        self.0.send_replace(set);
     }
 
     pub fn is_set(&self) -> bool {

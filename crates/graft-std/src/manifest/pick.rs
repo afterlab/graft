@@ -43,5 +43,6 @@ pub(super) fn nodes() -> Vec<Value> {
     );
     // Always part of the run, so the candidates show also when nothing reads its image yet.
     pick["output_node"] = json!(true);
+    pick["writes"] = json!("session");
     vec![pick]
 }

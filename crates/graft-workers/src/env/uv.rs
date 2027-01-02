@@ -106,8 +106,14 @@ impl Uv {
             tracing::warn!("uv is not in the worker job (it may outlive Graft): {e}");
         }
         let tail = std::sync::Mutex::new(VecDeque::with_capacity(TAIL_LINES));
+        // uv names the error first and explains it after: a long explanation must not push that line out.
+        let error = std::sync::Mutex::new(None::<String>);
         let record = |line: &str| {
             on_line(line);
+            let start = line.trim_start().to_ascii_lowercase();
+            if start.starts_with("error") || start.starts_with('×') {
+                crate::lock(&error).get_or_insert_with(|| line.to_string());
+            }
             let mut t = crate::lock(&tail);
             if t.len() == TAIL_LINES {
                 t.pop_front();
@@ -122,7 +128,10 @@ impl Uv {
         if status.success() {
             Ok(())
         } else {
-            let lines: Vec<String> = crate::lock(&tail).iter().cloned().collect();
+            let mut lines: Vec<String> = crate::lock(&tail).iter().cloned().collect();
+            if let Some(line) = crate::lock(&error).take().filter(|l| !lines.contains(l)) {
+                lines.insert(0, line);
+            }
             Err(UvFailure {
                 tail: format!(
                     "uv {} failed ({status}):\n{}",

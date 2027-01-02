@@ -64,6 +64,8 @@ impl LocalEngine {
                 priority: 0,
                 approvals,
                 cache: Default::default(),
+                hold: Default::default(),
+                values: Default::default(),
                 origin: p.origin.clone(),
             };
             match self.run_jobs(run).await {
@@ -90,7 +92,7 @@ impl LocalEngine {
             jobs.iter().find(|j| j.kept.shown.id == id)?.kept.clone()
         };
         match &kept.source {
-            Some(GraphSource::Graph { graph }) => Some(self.filled(graph, &kept)),
+            Some(GraphSource::Graph { graph, .. }) => Some(self.filled(graph, &kept)),
             _ => None,
         }
     }

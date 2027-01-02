@@ -27,6 +27,17 @@ pub fn resolve_spec(
     Typer::new(&empty, specs, models).spec(ty)
 }
 
+/// The spec of one node of a document, with the ports its settings and its body give it.
+pub fn node_spec(
+    doc: &GraphDoc,
+    specs: &dyn SpecSource,
+    scope: &Scope,
+    id: &NodeId,
+) -> Result<Arc<NodeSpec>, EditError> {
+    let typer = Typer::new(doc, specs, &crate::NoModels);
+    typer.node_spec(scope, id).map(|(_, spec)| spec)
+}
+
 /// `spec` with the outputs a node with these inputs has (`OutPortSpec::when`): the spec itself when that is all.
 pub fn with_settings(spec: Arc<NodeSpec>, node: &Node) -> Arc<NodeSpec> {
     let set = |port: &PortName| setting(node, port);

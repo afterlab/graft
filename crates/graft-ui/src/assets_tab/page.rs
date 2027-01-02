@@ -964,7 +964,7 @@ impl AssetsView {
                         .h(high)
                         .child(div().min_w_0().truncate().child(used.clone()))
                         .tooltip(move |window, cx| {
-                            use gpui_kit::component::tooltip::Tooltip;
+                            use crate::tip::Tooltip;
                             Tooltip::new(used.clone()).build(window, cx)
                         })
                         .on_click(move |_, window, cx| {

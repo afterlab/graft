@@ -265,6 +265,7 @@ impl PluginsWindow {
                 (!same_place(&r.repo, &r.url)).then(|| key_value("Fetch from", r.url.clone())),
             );
         let dialog = Dialog::new("plugins-install", title, held)
+            .question()
             .width(Width::Medium)
             .child(facts)
             .child(small(if r.in_store { "Already in the plugin store: nothing to download." } else { "It is downloaded into the plugin store (nothing from it runs until a workflow uses it)." }, tk::ColorRole::Muted))
@@ -291,11 +292,12 @@ impl PluginsWindow {
             (n > NAMED).then(|| small(format!("and {} more", n - NAMED), tk::ColorRole::Muted));
         Some(
             Dialog::new("plugins-gc", format!("Remove {n} unused version{}?", if n == 1 { "" } else { "s" }), held)
+                .question()
                 .width(Width::Medium)
                 .text(format!("This frees {}. {} version{} in use by the active plugins or your open workflows stay. Removed versions can be downloaded again.", size_label(plan.bytes), plan.kept, if plan.kept == 1 { "" } else { "s" }))
                 .children(named)
                 .children(more)
-                .danger()
+                .cautious(true)
                 .cancel("Cancel", cx.listener(|this, _: &(), _, cx| this.cancel_unused(cx)))
                 .main("Remove", !self.busy, cx.listener(|this, _: &(), _, cx| this.remove_unused(cx))),
         )

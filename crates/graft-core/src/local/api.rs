@@ -1,19 +1,23 @@
 //! `EngineApi` for the in-process engine: each method calls the module that owns the work.
 
-use super::{LocalEngine, run::Source};
+use super::LocalEngine;
 use crate::{
     ApprovalDecision, ApprovalRequest, BundleReport, CoreError, DocId, DocInfo, DocSource,
     EngineApi, EventStream, FileTarget, GraphSource, ModelEntry, ModelQuery, NodeQuery,
     NodeSummary, Preparation, PrepareAction, PreparePlan, PrepareRequest, RecipeInfo, Result,
     RunRequest, StoragePart, util::other,
 };
-use crate::{QueueAction, QueueStatus};
+use crate::{
+    CheckReport, CheckRequest, FoundModel, ImportModel, ImportReport, ModelFind, QueueAction,
+    QueueStatus,
+};
 use graft_engine::{
     JobId, JobSnapshot, JobStatus, OutputRecord, PauseReason, QueuePause, StorageCleared,
     StorageState,
 };
 use graft_graph::{
-    Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction,
+    Applied, ChangesSince, CoalesceKey, Diagnostics, EditChanges, GraphDoc, GraphPart, GraphQuery,
+    Origin, Revision, SelectOp, Selection, SubgraphAbout, Transaction, Undone,
 };
 use graft_types::{NodeSpec, NodeTypeRef};
 use std::path::PathBuf;
@@ -61,7 +65,13 @@ impl EngineApi for LocalEngine {
         base: Option<Revision>,
         origin: Origin,
     ) -> Result<Applied> {
-        self.edit(&doc, tx, base, origin)
+        let agent = matches!(origin, Origin::Mcp { .. } | Origin::Cli);
+        let (applied, seen) = self.edit_seen(&doc, tx, base, origin)?;
+        // What an agent's edit did to all problems of the workflow; the app looks at them by itself.
+        match agent && applied.edit.is_some() {
+            true => Ok(self.tell(applied, seen).await),
+            false => Ok(applied),
+        }
     }
 
     async fn set_selection(&self, doc: DocId, op: SelectOp, _origin: Origin) -> Result<Selection> {
@@ -80,15 +90,8 @@ impl EngineApi for LocalEngine {
     /// validates is not refused by `run`), one diagnostic per code and place at its highest severity.
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics> {
         let source = self.source_graph(&src)?;
-        let graph = source.graph.clone();
-        let session = match &src {
-            GraphSource::Doc { doc } => self
-                .with_session(doc, |s| s.validation())
-                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?(
-            ),
-            _ => self.new_session(graph).1.diagnostics,
-        };
-        self.check(source, session).await
+        let session = self.document_problems(&src, &source)?;
+        self.problems(source, session).await
     }
 
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
@@ -147,6 +150,13 @@ impl EngineApi for LocalEngine {
         Ok(self.clear_storage_part(part).await)
     }
 
+    async fn details_files(&self, set: Option<bool>) -> Result<bool> {
+        if let Some(on) = set {
+            self.set_details_file(on);
+        }
+        Ok(self.details_file())
+    }
+
     async fn queue(&self, action: QueueAction, origin: Origin) -> Result<QueueStatus> {
         let agent = matches!(origin, Origin::Mcp { .. });
         match action {
@@ -162,14 +172,7 @@ impl EngineApi for LocalEngine {
                 self.resume_queue().await;
             }
         }
-        let jobs = self.runtime.jobs();
-        let count =
-            |of: &[JobStatus]| jobs.iter().filter(|j| of.contains(&j.status)).count() as u32;
-        Ok(QueueStatus {
-            paused: self.queue_pause(),
-            running: count(&[JobStatus::Compiling, JobStatus::Running]),
-            waiting: count(&[JobStatus::Queued]),
-        })
+        Ok(self.queue_now())
     }
 
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
@@ -306,6 +309,10 @@ impl EngineApi for LocalEngine {
         self.rename_doc(&doc, &name).await
     }
 
+    fn templates_folder(&self) -> Option<PathBuf> {
+        Some(crate::templates::own::folder(&self.config.data_dir))
+    }
+
     async fn card_views(&self, doc: DocId) -> Result<crate::CardViews> {
         self.cards_of(&doc)
     }
@@ -343,27 +350,106 @@ impl EngineApi for LocalEngine {
         Ok(self.preparations())
     }
 
+    async fn check(&self, req: CheckRequest) -> Result<CheckReport> {
+        self.check_by_level(req).await
+    }
+
+    async fn read_graph(&self, doc: DocId, query: GraphQuery) -> Result<GraphPart> {
+        self.read_part(doc, query).await
+    }
+
+    async fn describe_subgraph(&self, doc: DocId, id: String) -> Result<SubgraphAbout> {
+        self.about_subgraph(&doc, &id)
+    }
+
+    async fn changes_since(&self, doc: DocId, since: Revision) -> Result<ChangesSince> {
+        self.since(doc, since).await
+    }
+
+    async fn preview_edit(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        _origin: Origin,
+    ) -> Result<Applied> {
+        self.preview(doc, tx, base).await
+    }
+
+    async fn edit_changes(&self, doc: DocId, edit: String) -> Result<EditChanges> {
+        self.changes_of(&doc, &edit)
+    }
+
+    async fn undo_edit(
+        &self,
+        doc: DocId,
+        edit: String,
+        base: Option<Revision>,
+        origin: Origin,
+        turn: Option<CoalesceKey>,
+        preview: bool,
+    ) -> Result<Undone> {
+        self.take_back(doc, &edit, base, origin, turn, preview)
+            .await
+    }
+
+    async fn find_models(&self, req: ModelFind) -> Result<Vec<FoundModel>> {
+        self.find_model_files(req).await
+    }
+
+    async fn import_model(&self, req: ImportModel) -> Result<ImportReport> {
+        self.bring_in(req).await
+    }
+
+    async fn find_results(&self, req: crate::ResultFind) -> Result<Vec<crate::FoundResult>> {
+        self.results_of(req).await
+    }
+
+    async fn list_runs(&self, q: crate::RunQuery) -> Result<crate::RunsPage> {
+        self.page_of_runs(q).await
+    }
+
+    async fn control_runs(&self, req: crate::RunsControl) -> Result<crate::RunsChanged> {
+        self.steer_runs(req).await
+    }
+
+    async fn run_log(&self, job: JobId, lines: u32) -> Result<crate::RunLog> {
+        self.log_of(job, lines).await
+    }
+
+    async fn memory(&self, req: crate::MemoryAsk) -> Result<crate::MemoryReport> {
+        self.numbers(req).await
+    }
+
+    async fn open_workflow(&self, path: PathBuf) -> Result<crate::OpenedFile> {
+        self.open_file(path).await
+    }
+
+    async fn copy_document(&self, doc: DocId) -> Result<DocId> {
+        self.copied(&doc)
+    }
+
+    async fn compare_document(
+        &self,
+        doc: DocId,
+        with: crate::CompareWith,
+    ) -> Result<crate::Compared> {
+        self.compare(&doc, with)
+    }
+
+    async fn list_workflows(&self) -> Result<Vec<crate::SavedWorkflow>> {
+        let dir = self.workflows_folder();
+        tokio::task::spawn_blocking(move || super::tabs::saved_in(dir))
+            .await
+            .map_err(|e| crate::util::other(e.to_string()))
+    }
+
+    async fn put_away(&self, doc: DocId) -> Result<crate::PutAway> {
+        self.close_and_keep(&doc)
+    }
+
     fn subscribe(&self) -> EventStream {
         self.stream()
-    }
-}
-
-impl LocalEngine {
-    /// The second half of `validate`: `all` is what the document check found.
-    pub(super) async fn check(&self, source: Source, mut all: Diagnostics) -> Result<Diagnostics> {
-        let graph = source.graph.clone();
-        all.0
-            .extend(self.file_diagnostics(&graph, source.dir.as_deref()));
-        all.0.extend(self.preflight(source).await?.0);
-        let mut d = Diagnostics(Vec::with_capacity(all.0.len()));
-        for x in all.0 {
-            match d.0.iter_mut().find(|k| same_problem(k, &x)) {
-                Some(kept) => kept.severity = kept.severity.max(x.severity),
-                None => d.0.push(x),
-            }
-        }
-        d.label_ports(&graph, &*self.specs());
-        Ok(d)
     }
 }
 
@@ -404,20 +490,5 @@ impl LocalEngine {
             true => Ok(()),
             false => Err(other(format!("no worker of environment {env} is running"))),
         }
-    }
-}
-
-/// Whether the document check and the compile found the same problem: same code and place. The compile
-/// reports a node inlined from a plugin's subgraph node (`FaceDetailer`) on the calling node without
-/// a port, its message naming the inner node: it repeats the document check's line for that port.
-fn same_problem(a: &graft_graph::Diagnostic, b: &graft_graph::Diagnostic) -> bool {
-    if (&a.code, &a.scope, &a.node) != (&b.code, &b.scope, &b.node) {
-        return false;
-    }
-    match (&a.port, &b.port) {
-        (Some(p), Some(q)) => p == q,
-        (None, Some(_)) => a.message.contains(&b.message),
-        (Some(_), None) => b.message.contains(&a.message),
-        (None, None) => a.message.contains(&b.message) || b.message.contains(&a.message),
     }
 }

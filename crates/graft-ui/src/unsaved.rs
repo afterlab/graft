@@ -67,6 +67,7 @@ impl Shell {
         if crate::dialog::holds_window(window, cx) {
             return;
         }
+        crate::dialog::withdraw(window, cx);
         self.graph_do(cx, |c, cx| c.keep_typed(cx));
         let dirty = self.panels.graph().read(cx).dirty_workflows();
         if dirty.is_empty() && self.runs_to_lose(cx) == 0 {
@@ -230,7 +231,13 @@ impl Shell {
         if n == 0 {
             // Nothing is unsaved, but runs wait or go. The keyboard starts on Keep Running.
             let (heading, after) = runs_words(u.runs, u.kept);
+            let heading = match u.runs {
+                0 => heading,
+                1 => "Quit before the run is finished?".to_owned(),
+                n => format!("Quit before {n} runs are finished?"),
+            };
             let dialog = Dialog::new("runs-not-finished", heading, &held)
+                .question()
                 .text(after)
                 .cancel(
                     if u.runs == 0 {
@@ -255,7 +262,7 @@ impl Shell {
                 "Save",
             ),
             Intent::Close(_) => (
-                format!("{n} workflows have unsaved changes"),
+                format!("Save the changes to {n} workflows?"),
                 "Discard closes them without saving.",
                 "Save All",
             ),
@@ -265,7 +272,7 @@ impl Shell {
                 "Save",
             ),
             Intent::Quit => (
-                format!("{n} workflows have unsaved changes"),
+                format!("Save the changes to {n} workflows before quitting?"),
                 "Discard quits without saving them.",
                 "Save All",
             ),
@@ -276,7 +283,9 @@ impl Shell {
                 .text_color(theme::color(tk::ColorRole::Foreground))
                 .child(t.clone())
         });
-        let dialog = Dialog::new("unsaved", heading, &held).children(titles);
+        let dialog = Dialog::new("unsaved", heading, &held)
+            .question()
+            .children(titles);
         let dialog = match u.runs {
             0 => dialog,
             runs => {

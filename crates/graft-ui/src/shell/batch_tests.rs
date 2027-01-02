@@ -128,7 +128,9 @@ pub(super) fn open_as<'a>(
 impl Stage<'_> {
     #[track_caller]
     pub(super) fn wait(&mut self, what: &str, ok: impl Fn(&Shell, &gpui_kit::App) -> bool) {
-        for _ in 0..2000 {
+        // By the clock, not by rounds: a runner with four processors needs up to a minute for 150 runs.
+        let end = std::time::Instant::now() + Duration::from_secs(120);
+        while std::time::Instant::now() < end {
             self.cx.run_until_parked();
             self.cx.executor().advance_clock(Duration::from_millis(100));
             if self.shell.read_with(self.cx, |s, cx| ok(s, cx)) {
@@ -241,7 +243,7 @@ fn quit_asks_while_runs_go_and_says_how_many(cx: &mut TestAppContext) {
     let dir = Dir::new("batch-quit");
     let mut s = open(&dir, cx);
     let closes = |s: &mut Stage| s.act(|s, window, cx| s.window_should_close(window, cx));
-    s.run(4);
+    let jobs: Vec<String> = s.run(4).into_iter().map(|j| j.0).collect();
     assert!(!closes(&mut s), "the window stays");
     let asked = s.act(|s, _, _| s.unsaved.as_ref().map(|u| (u.titles().len(), u.runs())));
     assert_eq!(asked, Some((0, 4)));
@@ -253,6 +255,9 @@ fn quit_asks_while_runs_go_and_says_how_many(cx: &mut TestAppContext) {
     // One is listed, the one that went; the batch counts all.
     assert_eq!(file.matches("\"status\":\"cancelled\"").count(), 1);
     assert!(file.contains("\"cancelled\":4"), "{file}");
+    // A chat that started them can tell of all four.
+    let next = crate::queue::History::load(Some(&dir.0));
+    assert_eq!(next.ends_of(&jobs).cancelled, 4);
     // The runs go on while the question is open, and it counts with them.
     assert!(!closes(&mut s), "it asks again");
     s.answer.store(200, Ordering::SeqCst);

@@ -283,6 +283,7 @@ impl CanvasView {
                 .child(
                     div()
                         .id("large-prompt")
+                        .child(crate::tip::modal("large-prompt-mark"))
                         .debug_selector(|| "large-prompt".into())
                         .role(Role::Dialog)
                         .aria_label("Prompt editor")

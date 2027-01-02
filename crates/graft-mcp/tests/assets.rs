@@ -622,18 +622,21 @@ async fn a_result_that_is_an_asset_is_asked_about() {
         let got = json!({"job_id": job["job_ids"][0]});
         let status = c.ok("job_status", got.clone()).await;
         let outputs = c.ok("get_outputs", got).await;
+        let looked = c
+            .ok("view_result", json!({"of": [job["job_ids"][0]]}))
+            .await;
         let asked = c.questions();
         assert!(
             matches!(&asked[0].kind, ApprovalKind::AssetRead { name: Some(n), files, .. } if n == "mira" && files == &["story"]),
             "{asked:?}"
         );
-        for text in [&ran, &status, &outputs] {
+        for text in [&ran, &status, &outputs, &looked] {
             assert_eq!(text.contains("She only drives at night."), yes, "{text}");
-            let kept = "not shown: it shows @mira (story), and the user did not allow that";
+            let kept = "it shows @mira (story), and the user did not allow that";
             assert_eq!(text.contains(kept), !yes, "{text}");
         }
         // After a yes no other question; a no counts for the answer it was given to.
-        assert_eq!(asked.len(), if yes { 1 } else { 3 });
+        assert_eq!(asked.len(), if yes { 1 } else { 4 });
         if !yes {
             c.never(&["drives at night"]);
         }
@@ -700,6 +703,416 @@ async fn the_place_of_a_linked_file_stays_here() {
     let text = c.ok("get_graph", json!({})).await;
     assert!(text.contains("(a file of an asset)"), "{text}");
     c.never(&["My holiday"]);
+}
+
+/// Every tool on a workflow with an asset that has files and a LoRA, and with a file the user only linked: neither the text
+/// nor the structured part has a place, a fingerprint or a file's name of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_tool_tells_of_the_files_of_assets_in_either_part() {
+    let mut c = Client::connect("sweep", true).await;
+    c.yes(true);
+    let mira = c.mira().await;
+    let lora = graft_core::types::AssetLora {
+        sha256: graft_core::types::Sha256::new("c".repeat(64)),
+        name: "secret_lora_of_june.safetensors".into(),
+        family: "sdxl".into(),
+        strength: 0.8,
+        words: String::new(),
+        source: None,
+        extra: Default::default(),
+    };
+    let edit = AssetEdit {
+        loras: Some(vec![lora]),
+        ..AssetEdit::default()
+    };
+    let assets = c.engine.assets();
+    assets.edit(mira.id.clone(), mira.rev, edit).await.unwrap();
+    let place = c.dir.join("My holiday 2026.svg");
+    let drawing = r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#;
+    std::fs::write(&place, drawing).unwrap();
+    let mut input = FileInput::path(place.clone()).label("day");
+    let FileSource::Path { link, .. } = &mut input.source else {
+        unreachable!()
+    };
+    *link = true;
+    let new = NewAsset {
+        name: "sea".into(),
+        files: vec![input],
+        ..NewAsset::default()
+    };
+    let sea = assets.add(new).await.unwrap().asset;
+    let shas = [&mira, &sea].map(|a| a.now().unwrap().files[0].sha256.to_string());
+
+    let mut graph: Value = serde_json::to_value(GraphDoc::new("film")).unwrap();
+    graph["nodes"] = json!({
+        "load": {"type": "graft.std@1.0/SvgToPng", "inputs": {"file": {"value": {"path": place}}}},
+        "show": {"type": "graft.std@1.0/PreviewText", "inputs": {"text": {"value": "a red fox"}}},
+    });
+    let graph = GraphDoc::load(&graph.to_string()).unwrap();
+    c.engine
+        .open_document(DocSource::Json { graph })
+        .await
+        .unwrap();
+
+    // The example of a refusal works for an asset too: its name is enough.
+    let taught = c
+        .no("edit_graph", json!({"ops": [{"op": "bind_asset"}]}))
+        .await;
+    let example = taught
+        .lines()
+        .find_map(|l| l.strip_prefix("Example: "))
+        .unwrap();
+    let bind: Value = serde_json::from_str(example).unwrap();
+    assert_eq!(bind, json!({"op": "bind_asset", "name": "mira"}));
+    let who = json!({"op": "add_node", "id": "who", "type": "graft.std@1.0/Asset", "inputs": {"asset": {"value": "mira"}}});
+    c.ok("edit_graph", json!({"ops": [bind, who]})).await;
+
+    let ran = c
+        .call("run", json!({"wait": true, "targets": ["load", "show"]}))
+        .await
+        .1;
+    let ran: Value = serde_json::from_str(&ran).expect(&ran);
+    let job = ran["job_ids"][0].clone();
+    let tools = c.ask("tools/list", json!({})).await;
+    let mut structured = 0;
+    for tool in tools["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        for args in match name {
+            "describe_node" => vec![json!({"type": "Sampler"})],
+            "get_graph" => vec![
+                json!({}),
+                json!({"include_layout": true}),
+                json!({"as": "lines"}),
+                json!({"text": "load:file"}),
+                json!({"text": "show:text"}),
+            ],
+            "list_documents" => vec![json!({}), json!({"saved": true})],
+            "edit_graph" => {
+                vec![json!({"ops": [{"op": "set_node_title", "id": "load", "title": "Words"}]})]
+            }
+            "validate_graph" => vec![json!({}), json!({"level": "execution", "limit": 9})],
+            "set_selection" => vec![json!({"op": "all", "items": "root"})],
+            "job_status" => vec![
+                json!({"job_id": job}),
+                json!({"job_id": job, "brief": true}),
+            ],
+            "get_outputs" | "cancel_job" => vec![json!({"job_id": job})],
+            "view_result" => vec![json!({"of": [job], "details": true})],
+            "import_model" => vec![json!({"path": place})],
+            "tidy_workflow" => vec![json!({"layout": {}})],
+            "export_workflow" => vec![json!({"path": c.dir.join("out")})],
+            "save_graph" => vec![json!({"path": c.dir.join("film.graft")})],
+            "open_template" => vec![json!({"name": "no such"})],
+            "mark_outputs" => vec![json!({"paths": [], "mark": "keep"})],
+            "download_models" => vec![json!({"plugin": "no.such"})],
+            "plugin_versions" | "plugin_capabilities" | "install_plugin" => {
+                vec![json!({"source": "file:///no/such"})]
+            }
+            "edit_asset" => vec![json!({"do": "rename", "name": "sea", "to": "coast"})],
+            "close_document" => continue,
+            _ => vec![json!({})],
+        } {
+            let params = json!({"name": name, "arguments": args});
+            let r = c.ask("tools/call", params).await;
+            let text = r["content"][0]["text"].as_str().unwrap();
+            if let Some(s) = r.get("structuredContent") {
+                structured += 1;
+                let text: Value = serde_json::from_str(text).unwrap();
+                let list = s.as_object().unwrap().values().next();
+                assert!(*s == text || list == Some(&text), "{name}");
+            }
+        }
+    }
+    assert!(structured > 25, "{structured}");
+    // The linked file is gone: the problem, its group and its cause name no place and no file.
+    std::fs::remove_file(&place).unwrap();
+    let gone = c.ok("validate_graph", json!({})).await;
+    let gone: Value = serde_json::from_str(&gone).unwrap();
+    let groups = gone["summary"]["groups"].as_array().unwrap();
+    assert!(
+        groups
+            .iter()
+            .any(|g| g["code"] == "file.missing" && g["cause"].is_string()),
+        "{gone}"
+    );
+    c.never(&[
+        "My holiday",
+        "secret_lora",
+        "Private shoot",
+        "diary_of",
+        "asset-thumbs",
+        "assets/files",
+    ]);
+    c.never(&[&"c".repeat(64), &shas[0], &shas[1]]);
+}
+
+/// What is asked about workflows beside each other names no file of an asset either: a comparison with a file that is not
+/// open, a copy, and a long text, where the end of a page or of a line could leave half a path.
+#[tokio::test(flavor = "multi_thread")]
+async fn workflows_beside_each_other_keep_the_files_of_assets_to_themselves() {
+    let mut c = Client::connect("beside", true).await;
+    let home = c.dir.join("work");
+    std::fs::create_dir_all(home.join("pictures")).unwrap();
+    let place = home.join("pictures").join("Holiday of ours.svg");
+    std::fs::write(
+        &place,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#,
+    )
+    .unwrap();
+    let mut input = FileInput::path(place.clone()).label("day");
+    let FileSource::Path { link, .. } = &mut input.source else {
+        unreachable!()
+    };
+    *link = true;
+    let new = NewAsset {
+        name: "sea".into(),
+        files: vec![input],
+        ..NewAsset::default()
+    };
+    let sea = c.engine.assets().add(new).await.unwrap().asset;
+    let sha = sea.now().unwrap().files[0].sha256.to_string();
+
+    // A file that is not open names it from its folder; the open workflow does not name it at all.
+    let graph = |nodes: Value| {
+        let mut graph: Value = serde_json::to_value(GraphDoc::new("film")).unwrap();
+        graph["nodes"] = nodes;
+        GraphDoc::load(&graph.to_string()).unwrap()
+    };
+    let load = |file: Value| json!({"load": {"type": "graft.std@1.0/SvgToPng", "inputs": {"file": {"value": file}}}});
+    let was = home.join("was.graft");
+    let named = json!({"path": "pictures/Holiday of ours.svg", "sha256": sha});
+    std::fs::write(&was, graph(load(named)).to_json_pretty()).unwrap();
+    // A page ends in the middle of the place, and so does the line.
+    let long = |before: usize| {
+        format!(
+            "{}{} and on {}",
+            "a".repeat(before),
+            place.display(),
+            "b".repeat(400)
+        )
+    };
+    let text =
+        |t: String| json!({"type": "graft.std@1.0/String", "inputs": {"value": {"value": t}}});
+    let cuts = [1_200, 20_000].map(|n: usize| long(n - place.display().to_string().len() + 6));
+    let [line, page] = cuts;
+    let mut noted = text("short".into());
+    noted["props"] = json!({"why": line});
+    let open = graph(json!({"line": text(line), "page": text(page), "noted": noted}));
+    let src = DocSource::Json { graph: open };
+    let doc = c.engine.open_document(src).await.unwrap();
+
+    let found = c.ok("get_graph", json!({"doc": doc, "against": was})).await;
+    assert!(
+        found.contains("nodes_removed") || found.contains("load"),
+        "{found}"
+    );
+    c.ok("get_graph", json!({"doc": doc, "as": "lines"})).await;
+    let first = c
+        .ok("get_graph", json!({"doc": doc, "text": "page:value"}))
+        .await;
+    let first: Value = serde_json::from_str(&first).unwrap();
+    if let Some(next) = first.get("next") {
+        c.ok(
+            "get_graph",
+            json!({"doc": doc, "text": "page:value", "offset": next}),
+        )
+        .await;
+    }
+    // A copy of the workflow that has it: its files are named in full.
+    let was = c.ok("open_graph", json!({"path": was})).await;
+    let was: Value = serde_json::from_str(&was).unwrap();
+    let copy = c.ok("open_graph", json!({"copy": was["doc"]})).await;
+    let copy: Value = serde_json::from_str(&copy).unwrap();
+    for args in [
+        json!({"doc": copy["doc"]}),
+        json!({"doc": copy["doc"], "text": "load:file"}),
+        json!({"doc": copy["doc"], "against": doc}),
+        json!({"doc": was["doc"], "against": "saved"}),
+    ] {
+        c.ok("get_graph", args).await;
+    }
+    c.ok("close_document", json!({"doc": copy["doc"]})).await;
+    c.never(&["Holiday of", "pictures", &sha]);
+}
+
+/// A saved workflow names its files from its own folder and with their content: one an asset is linked to, and the copy of
+/// one that lies elsewhere. No tool that reads tells of them, at the root and in a subgraph, in text and structured part.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_workflow_keeps_the_files_of_assets_to_itself() {
+    let mut c = Client::connect("saved", true).await;
+    c.yes(true);
+    let home = c.dir.join("work");
+    std::fs::create_dir_all(home.join("pictures")).unwrap();
+    let linked = home.join("pictures/Holiday of ours.svg");
+    let apart = c.dir.join("Letter to her.svg");
+    let plain = home.join("plain.svg");
+    for (path, side) in [(&linked, 8), (&apart, 9), (&plain, 7)] {
+        let drawing =
+            format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="8"/>"#);
+        std::fs::write(path, drawing).unwrap();
+    }
+    let mut shas = Vec::new();
+    for (name, path) in [("sea", &linked), ("letter", &apart)] {
+        let mut input = FileInput::path(path.clone()).label("day");
+        let FileSource::Path { link, .. } = &mut input.source else {
+            unreachable!()
+        };
+        *link = true;
+        let new = NewAsset {
+            name: name.into(),
+            files: vec![input],
+            ..NewAsset::default()
+        };
+        let made = c.engine.assets().add(new).await.unwrap().asset;
+        shas.push(made.now().unwrap().files[0].sha256.to_string());
+    }
+    let load = |path: &Path| json!({"type": "graft.std@1.0/SvgToPng", "inputs": {"file": {"value": {"path": path}}}});
+    let show = |from: &str| json!({"type": "graft.std@1.0/PreviewAny", "inputs": {"value": {"from": from}}});
+    let mut graph: Value = serde_json::to_value(GraphDoc::new("film")).unwrap();
+    graph["nodes"] = json!({
+        "near": load(&linked), "far": load(&apart), "mine": load(&plain), "call": {"type": "@sub/sg_in", "inputs": {}},
+        "show": show("near:image"), "show2": show("far:image"), "show3": show("call:text"), "show4": show("mine:image"),
+    });
+    graph["subgraphs"] = json!({"sg_in": {"title": "In", "inputs": [], "nodes": {"deep": load(&linked), "deep2": load(&apart)},
+        "outputs": [{"name": "text", "type": "File<image/png>", "from": "deep:image"}]}});
+    let graph = GraphDoc::load(&graph.to_string()).unwrap();
+    let doc = c
+        .engine
+        .open_document(DocSource::Json { graph })
+        .await
+        .unwrap();
+    let file = home.join("film.graft");
+    c.ok("save_graph", json!({"path": file})).await;
+    let (revision, saved) = c.engine.get_graph(doc.clone()).await.unwrap();
+    let saved = serde_json::to_string(&saved).unwrap();
+    assert!(
+        saved.contains(r#"{"path":"pictures/Holiday of ours.svg","sha256":""#),
+        "{saved}"
+    );
+    assert!(
+        saved.contains("/Letter to her.svg") && saved.contains(&shas[1]),
+        "{saved}"
+    );
+
+    let title = json!({"op": "set_node_title", "id": "near", "title": "Words"});
+    let edited = c.ok("edit_graph", json!({"ops": [title]})).await;
+    let edit = serde_json::from_str::<Value>(&edited).unwrap()["edit"].clone();
+    let moved = json!({"op": "set_input", "to": "near:file", "value": {"path": "plain.svg"}});
+    let moved = c.ok("edit_graph", json!({"ops": [moved]})).await;
+    let moved = serde_json::from_str::<Value>(&moved).unwrap()["edit"].clone();
+    let ran = c
+        .ok("run", json!({"wait": true, "targets": ["show2", "show3"]}))
+        .await;
+    let job = serde_json::from_str::<Value>(&ran).unwrap()["job_ids"][0].clone();
+    let reads = [
+        ("get_graph", json!({})),
+        ("get_graph", json!({"include_layout": true})),
+        ("get_graph", json!({"as": "lines"})),
+        (
+            "get_graph",
+            json!({"as": "lines", "values": true, "nodes": ["near", "far", "deep2"]}),
+        ),
+        ("get_graph", json!({"find": "files", "values": true})),
+        ("get_graph", json!({"scope": "sg_in"})),
+        ("get_graph", json!({"upstream": "show2"})),
+        ("get_graph", json!({"since": 0})),
+        ("get_graph", json!({"since": revision})),
+        ("get_graph", json!({"edit": edit})),
+        ("get_graph", json!({"edit": moved})),
+        ("describe_node", json!({"type": "@sub/sg_in"})),
+        (
+            "edit_graph",
+            json!({"preview": true, "ops": [{"op": "remove_nodes", "ids": ["far"]}]}),
+        ),
+        ("edit_graph", json!({"preview": true, "undo": moved})),
+        ("validate_graph", json!({})),
+        ("validate_graph", json!({"level": "execution"})),
+        ("validate_graph", json!({"path": file})),
+        ("job_status", json!({"job_id": job})),
+        ("job_status", json!({"job_id": job, "brief": true})),
+        ("get_outputs", json!({"job_id": job})),
+        ("view_result", json!({"of": [job], "details": true})),
+        ("view_workflow", json!({})),
+        ("prepare_workflow", json!({})),
+        ("check_plugins", json!({})),
+        ("list_documents", json!({})),
+        ("export_workflow", json!({"path": c.dir.join("out")})),
+        ("edit_graph", json!({"undo": moved})),
+        ("list_outputs", json!({})),
+        ("queue", json!({})),
+        ("list_assets", json!({})),
+        ("search_nodes", json!({"query": "svg"})),
+        ("list_templates", json!({})),
+        ("list_models", json!({})),
+        ("list_model_cards", json!({})),
+        ("list_declared_models", json!({})),
+        ("installed_models", json!({})),
+        ("list_downloads", json!({})),
+        ("list_variables", json!({})),
+        ("list_plugins", json!({})),
+        ("set_selection", json!({"op": "set", "items": []})),
+        ("tidy_workflow", json!({"layout": {}})),
+        ("save_graph", json!({})),
+        ("open_graph", json!({"path": file})),
+        ("set_active_document", json!({"doc": doc})),
+    ];
+    // A tool that is new has to be looked at here: it reads, or it is one of these.
+    let others = [
+        "cancel_job",
+        "close_document",
+        "download_models",
+        "edit_asset",
+        "import_model",
+        "install_plugin",
+        "mark_outputs",
+        "memory",
+        "open_template",
+        "plugin_capabilities",
+        "plugin_gc",
+        "plugin_versions",
+        "reload_plugins",
+        "run",
+        "sync_plugins",
+    ];
+    let list = c.ask("tools/list", json!({})).await;
+    for tool in list["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        let known = others.contains(&name) || reads.iter().any(|(read, _)| *read == name);
+        assert!(known, "does {name} tell of files?");
+    }
+    for (tool, args) in reads.clone() {
+        let text = c.ok(tool, args.clone()).await;
+        let secret = ["Holiday of", "Letter to", &shas[0], &shas[1]];
+        for word in secret {
+            assert!(!text.contains(word), "{tool} {args}: {word} in {text}");
+        }
+    }
+    let text = c.ok("get_graph", json!({"nodes": ["near", "mine"]})).await;
+    let part: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        part["graph"]["nodes"]["near"]["inputs"]["file"]["value"],
+        json!({"path": "(a file of an asset)"})
+    );
+    assert_eq!(
+        part["graph"]["nodes"]["mine"]["inputs"]["file"]["value"]["path"], "plain.svg",
+        "another file is named"
+    );
+
+    // Asked for as a file and not as the open document, its files are where they are from its folder.
+    let there = c.ok("validate_graph", json!({"path": file})).await;
+    assert!(!there.contains("file.missing"), "{there}");
+    let ran = c.ok("run", json!({"path": file, "wait": true})).await;
+    assert!(ran.contains(r#""status":"succeeded""#), "{ran}");
+
+    // Gone from their places: the problems name them no more than the rest did.
+    std::fs::remove_file(&linked).unwrap();
+    std::fs::remove_dir_all(home.join("inputs")).unwrap();
+    for args in [json!({}), json!({"path": file})] {
+        let gone = c.ok("validate_graph", args).await;
+        assert!(gone.contains("file.missing"), "{gone}");
+    }
+    c.call("run", json!({"wait": true})).await;
+    c.never(&["Holiday of", "Letter to", &shas[0], &shas[1]]);
 }
 
 /// Without the app nobody can say yes; "Agent actions: Allow" is a yes to all of it.

@@ -1242,6 +1242,100 @@
           ]
         },
         {
+          "description": "The call node `id` runs a copy of its subgraph from now on; the other calls keep the old one. Added in 0.1.6.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "copy_subgraph"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "subgraph": {
+              "description": "Id of the copy; generated when absent.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id"
+          ]
+        },
+        {
+          "description": "Changes single sockets of a subgraph; those not named stay as they are, with their wires and values\n([`EditOp::SetSubgraphInterface`] takes the whole list). Names are those before the op, but in `order_*`, which puts\nthe sockets it names first. A new socket has the type of the port inside. Added in 0.1.6.",
+          "type": "object",
+          "properties": {
+            "add_inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NewInput"
+              }
+            },
+            "add_outputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NewOutput"
+              }
+            },
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "change_sockets"
+            },
+            "order_inputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "order_outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "remove_inputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "remove_outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rename_inputs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "rename_outputs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "id"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "input": {
@@ -1920,6 +2014,38 @@
             "model"
           ]
         }
+      ]
+    },
+    "NewInput": {
+      "description": "An input `change_sockets` adds to a subgraph: what is given to it goes to `to`, a port inside.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "to"
+      ]
+    },
+    "NewOutput": {
+      "description": "An output `change_sockets` adds to a subgraph: it gives what the port `from` inside gives.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "from"
       ]
     },
     "Node": {

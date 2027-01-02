@@ -1106,6 +1106,7 @@ impl Render for PickList {
                         .elevation(Elevation::Popup)
                         .type_role(TypeRole::Ui)
                         .text_color(theme::color(ColorRole::Foreground))
+                        .child(crate::tip::modal("pick-list-mark"))
                         .child(column)
                         .children(aside),
                 ),

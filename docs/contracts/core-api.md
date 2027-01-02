@@ -171,7 +171,7 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
    (`TextEncodeFlux.max_length`), recorded in `plan.resolved` as well.
    (Asset nodes became loaders before step 4; names of assets in prompts become references after step 7: §11.)
 7. **Constant folding**: `pure` Rust nodes with all-constant inputs run now; links to them become
-   constants. Folding sees resolved seeds, so wildcards fold per run.
+   constants. Folding sees resolved seeds, so wildcards fold per run. A node that an implicit map runs per item is not folded.
 8. **Prune** to nodes reachable backwards from targets (default: every `output_node` and every node with
    an `effect`); lazy inputs of
    `Switch`/`If` with constant selectors prune the unselected side.
@@ -228,7 +228,8 @@ Details (`crates/graft-compile`, one module per step; flow bodies run the same s
   `accept` and adds `attempts`). Bodies compile into `Region { kind, body, bindings }` with node paths
   `n_flow/n_inner` (`n_if/then/n_inner`); `bindings` maps body parameters to outer values. An `If` with a
   constant `cond` compiles only the chosen body and reads only the inputs it uses, so the other branch's
-  exclusive upstream is pruned.
+  exclusive upstream is pruned. An output of a body that no node makes is in `Body.given`: a constant, or a parameter it hands on (one
+  nobody gave a value is left out).
 - **Seeds.** `plan.seeds` is keyed by node path (`path:port` for a node with several seed inputs). The
   JSON seed store (`JsonSeedState`) returns the start value the first time (or after the document's start
   changed) and one past the last committed value afterwards; the engine commits a job's seeds as soon
@@ -333,6 +334,7 @@ hit equals a miss.
 | `card_views(doc) -> CardViews` | the cards of a workflow as its window drew them last, by scope and node: `{size?, down?, picture?}`, and how much taller its frames are drawn. Empty without a window; a node that changed since has no `size`. The window tells them with `LocalEngine::set_card_views`. Default: empty |
 | `asset_report(RunRequest) -> AssetReport` | what the names of assets become in a run, without running (§11). Provisional |
 | `asset_call(AssetCall) -> AssetReply` | one call on the user's library of assets; clients use the methods of `engine.assets()` (§11). Provisional |
+| `check(CheckRequest) -> CheckReport`, `read_graph`, `describe_subgraph`, `changes_since`, `preview_edit`, `edit_changes`, `undo_edit`, `find_models`, `import_model`, `find_results`, `list_runs`, `control_runs`, `run_log`, `memory`, `open_workflow`, `copy_document`, `compare_document`, `list_workflows`, `put_away` (since 0.1.6) | §12 |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
 ### 7a. Git plugin sources (`crates/graft-core/src/gitsrc/`, `local/gitplug.rs`, `local/requires.rs`)
@@ -408,6 +410,18 @@ queued and nothing about them travels in `ExecHints`. The nodes read them weight
   rejected attempts never run it, and `accept` may not depend on an effect node (`effect.in_accept`). In
   `Map` and `Loop` bodies it runs per element or iteration once that element's other outputs exist. No built-in node is a side-effect
   node; `SaveImage` is an ordinary output.
+- **Held runs** (since 0.1.6). `RunRequest.hold {requests, files}` makes a run that leaves out what acts outside Graft: for a test, or a check of
+  somebody else's workflow. `requests` holds nodes with an `effect`, and all nodes of a plugin that is not part of Graft when its code shows network
+  use, other programs or compiled code, or cannot be looked at. `files` holds output nodes that do not declare `writes: "session"`
+  ([plugin-manifest.md §3](plugin-manifest.md)). It is decided before a node starts and before its cached result is looked up, also in the bodies
+  of Map, Loop, Retry and If. What a held node reads is still made. The held node and the nodes that need it end `skipped`; `JobSnapshot.held`
+  says what was held and why (the run's own targets first, with "This target did not run."), `not_run` what needed it (`needs <node>`), and
+  `node_held` comes as an event. Everything else runs and the job succeeds. Such a run sets up no Python environment and downloads nothing:
+  what is missing is an error that names it. It asks for no approval of what it holds, uses up no seed, keeps no result in the
+  cache, and with `files` the nodes get a folder of the session as their outputs folder and no record or details file is written.
+  `check` with the same `hold` says beforehand what would be held, in `path.held`, and what would not run because of it. Running it again holds the same. The worker refuses what
+  a node does beyond its declaration ([worker-protocol.md](worker-protocol.md)). This is a guard against accidents and no sandbox: an installed
+  plugin runs with your permissions.
 - **Determinism.** Seeds are resolved and recorded by the core; noise is drawn on the CPU from an
   explicit generator (worker protocol §Noise), so a seed gives the same composition on any GPU.
 
@@ -615,8 +629,22 @@ refresh` or `off` writes again). When the job ends, every fresh PNG output
 gets the finished manifest (outputs, timings, cache counts) and the graph as its `graft.manifest` /
 `graft.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
 job ran; a file cannot carry its own hash, so that embedded copy lists fresh PNG outputs with an empty
-`sha256`. Then the sidecars are written with every output hash (taken after embedding). A cached output keeps
-its earlier file and sidecar. `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
+`sha256`. Then the manifest with every output hash (taken after embedding) goes into the records, and beside each fresh output when
+`[outputs] details_file` is on (`<file>.graft-manifest.json`; previews have it in the session folder always). A cached output keeps
+its earlier file and manifest.
+
+**Records** (`graft_engine::records`, `Runtime::records`): `<data>/output-records/runs/<job>.json.gz` holds the manifest of a run
+once; `files.jsonl` says which file came from which run, with size, time and sha256, one line per change, and is rewritten when most
+of it is history; `open/<job>.json` are the newest manifests as plain JSON (at most 200 and 64 MB), which `OutputRecord.manifest`
+names (`records::present` writes one again that had to go). `records::details(records, file)` is the one reader: the manifest
+beside the file, else the record, else the PNG. The record holds for the file, not its name: one with the size and time of its entry is
+taken as it is, any other is compared by sha256 (so call it off the UI thread), which finds files moved or renamed outside Graft and
+refuses one another program put in the place. `Records::sent` takes the record along when Graft moves or copies a file. A clean-up a
+minute after the start and every 12 hours forgets files that are gone for 30 days and the runs none of whose files is left; a file whose
+disk is not connected is not gone. `LocalEngine::{old_details, tidy_details}` take manifests beside outputs in and hand them to the
+trash, for Preferences; `details_files` (`EngineApi`, IPC minor 3) reads and sets the switch.
+
+ `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
 them back.
 
 ## 10. The in-process facade (`LocalEngine`)
@@ -637,6 +665,7 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   `folder_problems()` says why. Extra keys: `[workers] ram_budget_mb / vram_budget_mb` (RAM: 60 % of the machine's when not set, 0 = no cap),
   `[cache] disk_gb / memory_entries / memory_mb / memory_vram_mb / memory_keep_free_mb` (not set: the defaults of §8),
   `[storage] temp_gb` (5) `/ keep_free_gb` (10) (10^9 bytes, as `disk_gb`; fractions allowed; §8 Storage),
+  `[outputs] details_file` (default `false`; graph-format.md §5),
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
   them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]
   install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of
@@ -795,3 +824,50 @@ composed (NFC), compared without case, unique in the library (deleted ones not c
 bytes it takes and whether it stands between double quotes. An @ after a letter, a digit, `.`, `+` or `_` starts no name
 (`ann@example.com`), except after a letter of a writing without spaces. In such writing, and before Korean particles, the longest
 known name counts. A word that is no known name is text.
+
+## 12. Large workflows, results, runs and workflows beside each other (since 0.1.6)
+
+Types are in `graft_core` (`api.rs`, `results.rs`, `runs.rs`, `tabs.rs`, `numbers.rs`, `import.rs`) and `graft_graph`; over IPC they are protocol 1.3,
+and an older side is told to restart instead of losing a part without a word. The MCP tools that use them are in [mcp-cli.md](mcp-cli.md).
+
+**Held runs** are in §8. In `held` and `not_run` a member of a held Map has its own name, and a node of a Loop that was held after the first rounds
+stands in both lists. A workflow given by `path` (`GraphSource` with its folder, `dir`) finds the files beside it, and a run of it saves where the opened
+one would.
+
+**Problems and parts.**
+
+- `check(CheckRequest) -> CheckReport`: the problems of a workflow up to a `CheckLevel` (`structural`, `semantic`, `execution`, `resource`), each with an id
+  that stays across unrelated edits, a rename and a reopen; `summary` groups equal ones; from `execution` on, and with `targets` or `hold`, `path`
+  says what runs, what is held or skipped and why, and `unproven` what only a run can show. It runs nothing.
+- `read_graph`, `describe_subgraph`: a part of a document; `changes_since(doc, revision)`: revisions go on counting when a document is opened again within one run of the
+  app, and a revision from before that is `too_old`.
+- `preview_edit` answers as `edit_graph` would and changes nothing. Every `Applied` has an `edit` id; `edit_changes` tells what it changed;
+  `undo_edit` takes that one edit back as a new step, also after later ones, and keeps what was changed since (`Kept`); with the `turn` of an
+  assistant's turn the step joins that turn's one undo.
+- The ops `copy_subgraph` and `change_sockets` give one call a definition of its own and change the sockets of a subgraph; each is one undo step.
+
+**Model files.** `find_models(ModelFind)` can rescan the folders, says how well each file fits a name, and for one left file its trigger words and
+defaults. `import_model(ImportModel)` looks at a file by its header (a pickle file is never unpickled) and with `start` asks the user and copies,
+moves or links it into a model folder without overwriting anything.
+
+**Results.** `find_results(ResultFind)` takes names (`ResultRef`: `output:n`, job, node, port, a saved path, at most 9) and gives the output with
+the facts from the record of its run, with the edits that give the workflow the values and seeds of that run (`take_over`) and what no edit can give
+(`not_taken`). A run without a result is refused with how it stands. No other file can be reached, and the answer for a path Graft does not know is the same whether the file is there.
+
+**Runs.**
+
+- `RunRequest.values` (`ValueSets`: up to 64 sets of `node:port` values, `SetSeed` same or each) queues one run per set into the run's own copy of the
+  graph; all are checked before the first is queued. `targets` may name `node:port` (up to 9), which adds a preview to that copy.
+- `list_runs`, `control_runs(RunsControl { action: retry | first | cancel, … })` and `run_log` see and steer the runs of this session. A call of an agent
+  that would cancel or overtake runs of the user asks first; everybody but an MCP client and the Assistant counts as the user.
+- A log is kept for the 50 newest runs (warnings and the last 200 lines); home folder and things that look like keys are blanked.
+
+**Memory.** `memory(MemoryAsk)`: card, RAM, disks, loaded models and kept results, and `free` (names, `all`, `results`). What runs now is never touched.
+
+**Workflows beside each other.** `open_workflow` also takes a ComfyUI file, read by the app's importer (refused without a window); `copy_document` opens
+an unsaved copy with files named in full; `compare_document` with another document, a file or the saved file; `list_workflows`; `put_away` closes a
+document and keeps its unsaved changes for the next start.
+
+**Questions** (approval kinds): `import_model`, `runs {action: start | cancel | first | free_memory}`, `result_read`. Only the user's own answer grants them,
+except `start` (the Assistant above 8 runs in one call), which "Agent actions" can allow. None is remembered.
+

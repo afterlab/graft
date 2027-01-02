@@ -5,7 +5,7 @@ From the download to a first picture: install Graft, let it set up Python, get a
 ## What you need
 
 - **Windows 10 or 11, or Linux**, 64-bit. On Linux: Wayland or X11, and a Vulkan driver.
-- **An NVIDIA graphics card** with a current driver. Nodes that only work on pictures, text or media files also run without
+- **An NVIDIA graphics card** with driver 580 or newer; [older drivers and cards](#which-drivers-and-cards-work) work too. Nodes that only work on pictures, text or media files also run without
   one, and small models such as SD 1.5 and Kokoro do, slowly.
 - **Disk space** for PyTorch and the models. Graft shows the sizes before it downloads anything.
 - **ffmpeg**, only for video and sound. On Windows the Python setup offers to download it; on Linux install it with your
@@ -49,6 +49,21 @@ packages of the built-in nodes), with sizes and the free disk space. **Later** p
 
 The rest of this page is the same by hand, with a model of your choice.
 
+### Which drivers and cards work
+
+The setup looks at your NVIDIA driver and card and picks the PyTorch build for them. It says which one and why.
+
+| Card | Driver | PyTorch build |
+| --- | --- | --- |
+| GTX 16, RTX 20, 30 and 40 | 580 or newer | CUDA 13.0 |
+| GTX 16, RTX 20, 30 and 40 | 560 to 579 | CUDA 12.6 |
+| RTX 50 | 580 or newer | CUDA 13.0 |
+| RTX 50 | 570 to 579 | CUDA 12.8, with an older PyTorch (2.11) |
+| GTX 900 and 10, TITAN V | 560 or newer | CUDA 12.6 |
+| Any | older than that, or none | the CPU build, which is many times slower |
+
+After a driver update, run Window > Python Setup again to get the newer build.
+
 ## Get a model
 
 Open the **Models** tab on the right of the window (Ctrl+5). There are two ways:
@@ -80,7 +95,7 @@ The nodes show their progress. The picture appears in the Save Image node and in
 file is in Graft's outputs folder (the folder button in Outputs opens it).
 
 <p align="center">
-  <img src="images/sdxl-basic.jpg" alt="The window after a run of an SDXL workflow: Templates on the left, the workflow in the middle with a lighthouse in its save node, and the same picture in Outputs on the right">
+  <img src="images/sdxl-basic.jpg" alt="The window after a run of an SDXL workflow: Templates on the left, the workflow in the middle with its result in the save node, an oil painting of people dancing in the first rain, and the same picture in Outputs on the right">
 </p>
 
 The same steps make a sound: the Templates list also has speech, music, stem separation and sound for a video (for example

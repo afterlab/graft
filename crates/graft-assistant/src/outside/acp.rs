@@ -2,15 +2,15 @@
 //! other agent of the protocol would work the same way; what is Claude's own stands in `_meta`.
 
 use super::{
-    Backend, Heard, Kind, Message, Own, OwnState, Session, Start, Trouble,
+    Backend, Heard, Kind, Message, Own, OwnState, Session, Start, Steered, Trouble,
     bridge::NAME,
     given,
     process::{self, Program},
     served,
 };
-use crate::agent::TOOLS;
+use crate::agent::{MORE, TOOLS};
 use agent_client_protocol::{
-    ByteStreams, Client, Error,
+    ByteStreams, Client, Error, UntypedMessage,
     schema::ProtocolVersion,
     v1::{
         Responder,
@@ -29,7 +29,11 @@ use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
-    sync::Mutex,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
 };
 use tokio::{
     process::{ChildStdin, ChildStdout, Command},
@@ -47,10 +51,20 @@ const PLANS: &str = "plan";
 /// A larger picture is refused by the API.
 const PICTURE_BYTES: u64 = 5 << 20;
 
+/// How a message goes into a running turn. The protocol itself has no way; this extension of Claude's adapter says in
+/// `_meta.steering` of its first answer whether it is there (`examples/steering.ts` of the adapter).
+const STEER: &str = "_session/steering";
+/// A turn that was just asked for takes nothing for a moment: the message is offered again after this.
+const AGAIN: Duration = Duration::from_millis(100);
+/// How long the end of a turn waits for the answer to a message that was sent into it.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
+
 pub(super) struct Acp;
 
 enum Order {
     Say(Message),
+    /// Into the turn that goes on, with our id for it.
+    Steer(String, Message),
     Stop,
     /// Back to [`ASKS`], whatever made it leave.
     Ask,
@@ -121,6 +135,10 @@ impl Session for Claude {
         }
     }
 
+    fn steer(&mut self, id: &str, message: Message) {
+        let _ = self.orders.send(Order::Steer(id.to_owned(), message));
+    }
+
     fn stop(&mut self) {
         let _ = self.orders.send(Order::Stop);
     }
@@ -136,7 +154,9 @@ async fn link(
     tell: mpsc::UnboundedSender<Heard>,
     ready: oneshot::Sender<Result<(), Trouble>>,
 ) {
-    let (updates, questions) = (Updates::new(tell.clone(), orders), tell.clone());
+    let taken_in = Arc::new(Mutex::new(TakenIn::default()));
+    let updates = Updates::new(tell.clone(), orders, taken_in.clone());
+    let questions = tell.clone();
     let client = Client
         .v1()
         .name("graft")
@@ -167,9 +187,11 @@ async fn link(
                     (&*m.current_mode_id.0 == ASKS, offered)
                 });
                 let sees = able.agent_capabilities.prompt_capabilities.image;
-                Ok::<_, Error>((session.session_id.clone(), modes, sees))
+                let steers = able.meta.as_ref().and_then(|m| m.get("steering"));
+                let steers = steers.is_some_and(|s| s["supported"] == true);
+                Ok::<_, Error>((session.session_id.clone(), modes, sees, steers))
             };
-            let (id, modes, sees) = match opened.await {
+            let (id, modes, sees, steers) = match opened.await {
                 Ok(opened) => opened,
                 Err(e) if cx_closed(&e) => return Err(e),
                 Err(e) => {
@@ -193,6 +215,43 @@ async fn link(
                 return Ok(());
             }
             let _ = ready.take().map(|r| r.send(Ok(())));
+            let mut turn = 0;
+            // The turn that is being answered, by its number.
+            let busy = Arc::new(AtomicU64::new(0));
+            // Held while a message into the turn is on its way: the end of the turn is told after what became of it.
+            let on_way = Arc::new(tokio::sync::Mutex::new(()));
+            let (steer, mut steered) = mpsc::unbounded_channel::<(String, UntypedMessage, u64)>();
+            {
+                let (cx, tell, busy) = (cx.clone(), tell.clone(), busy.clone());
+                let (on_way, taken_in) = (on_way.clone(), taken_in.clone());
+                // One after the other, so that they are read in order.
+                tokio::spawn(async move {
+                    while let Some((said, asked, turn)) = steered.recv().await {
+                        let _on_way = on_way.lock().await;
+                        let goes_on = || busy.load(Ordering::SeqCst) == turn;
+                        let became = loop {
+                            if !goes_on() {
+                                break Steered::Late;
+                            }
+                            match cx.send_request(asked.clone()).block_task().await {
+                                Ok(r) if r["outcome"] == "injected" => break Steered::Taken,
+                                // Asked before the turn had begun, or as it ended.
+                                Ok(_) => tokio::time::sleep(AGAIN).await,
+                                // The program is gone: its end says more.
+                                Err(e) if cx_closed(&e) => return,
+                                Err(e) => {
+                                    tracing::debug!("{CLAUDE} took no message: {}", e.message);
+                                    break Steered::Refused;
+                                }
+                            }
+                        };
+                        if became == Steered::Taken {
+                            super::lock(&taken_in).given.push((said.clone(), false));
+                        }
+                        let _ = tell.send(Heard::Steered(said, became));
+                    }
+                });
+            }
             loop {
                 let order = tokio::select! {
                     order = taken.recv() => order,
@@ -202,9 +261,16 @@ async fn link(
                     None => return Ok(()),
                     Some(Order::Say(message)) => {
                         let prompt = PromptRequest::new(id.clone(), blocks(message, sees).await);
+                        *super::lock(&taken_in) = TakenIn::default();
+                        turn += 1;
+                        busy.store(turn, Ordering::SeqCst);
                         let (sent, tell) = (cx.send_request(prompt), tell.clone());
+                        let (busy, on_way) = (busy.clone(), on_way.clone());
                         tokio::spawn(async move {
-                            let heard = match sent.block_task().await {
+                            let done = sent.block_task().await;
+                            busy.store(0, Ordering::SeqCst);
+                            let _ = tokio::time::timeout(ANSWERS_WITHIN, on_way.lock()).await;
+                            let heard = match done {
                                 Ok(done) => over(done.stop_reason),
                                 // The program is gone: its end says more.
                                 Err(e) if cx_closed(&e) => return,
@@ -212,6 +278,18 @@ async fn link(
                             };
                             let _ = tell.send(heard);
                         });
+                    }
+                    Some(Order::Steer(said, _)) if !steers => {
+                        let _ = tell.send(Heard::Steered(said, Steered::Refused));
+                    }
+                    Some(Order::Steer(said, message)) => {
+                        let asked = UntypedMessage::new(
+                            STEER,
+                            json!({"sessionId": id, "prompt": blocks(message, sees).await,
+                                // Else a message that comes too late would begin a turn nobody waits for.
+                                "_meta": {"steering": {"idleBehavior": "promptRequired"}}}),
+                        )?;
+                        let _ = steer.send((said, asked, turn));
                     }
                     Some(Order::Stop) => {
                         cx.send_notification(CancelNotification::new(id.clone()))?;
@@ -325,6 +403,48 @@ fn picture(path: &Path) -> Option<(String, &'static str)> {
     Some((STANDARD.encode(small), "image/png"))
 }
 
+/// Messages that were given to Claude on its way. Nobody says when it reads one, but the adapter says where it can: with
+/// the results of its tools, or as the next thing after an answer. So what comes after that point knows it.
+#[derive(Default)]
+struct TakenIn {
+    /// By our id, and whether such a point has come since.
+    given: Vec<(String, bool)>,
+    /// The message Claude writes at the moment, thoughts too.
+    writes: Option<String>,
+    /// The message the last text belonged to.
+    text: Option<String>,
+}
+
+impl TakenIn {
+    fn tool_ended(&mut self) {
+        self.writes = None;
+        self.point();
+    }
+
+    fn point(&mut self) {
+        for (_, passed) in &mut self.given {
+            *passed = true;
+        }
+    }
+
+    /// Claude writes or calls something: the ids of what it has read before that.
+    fn says(&mut self, message: Option<&String>) -> Vec<String> {
+        if let Some(message) = message
+            && self.writes.as_ref() != Some(message)
+        {
+            if self.writes.is_some() {
+                self.point();
+            }
+            self.writes = Some(message.clone());
+        }
+        let (read, left): (Vec<_>, _) = std::mem::take(&mut self.given)
+            .into_iter()
+            .partition(|(_, passed)| *passed);
+        self.given = left;
+        read.into_iter().map(|(id, _)| id).collect()
+    }
+}
+
 /// What the session tells, as the chat needs it.
 struct Updates {
     tell: mpsc::UnboundedSender<Heard>,
@@ -334,21 +454,49 @@ struct Updates {
     /// The other calls, by id: an update names neither the kind nor the tool again.
     calls: Mutex<HashMap<String, Called>>,
     /// The message the last text belonged to.
-    message: Mutex<Option<String>>,
+    taken_in: Arc<Mutex<TakenIn>>,
 }
 
 impl Updates {
-    fn new(tell: mpsc::UnboundedSender<Heard>, orders: mpsc::UnboundedSender<Order>) -> Self {
+    fn new(
+        tell: mpsc::UnboundedSender<Heard>,
+        orders: mpsc::UnboundedSender<Order>,
+        taken_in: Arc<Mutex<TakenIn>>,
+    ) -> Self {
         Self {
+            taken_in,
             tell,
             orders,
             ours: Mutex::default(),
             calls: Mutex::default(),
-            message: Mutex::default(),
+        }
+    }
+
+    /// A message the user said on the way is told as read before what comes after it.
+    fn read_by(&self, update: &SessionUpdate) {
+        let mut taken_in = super::lock(&self.taken_in);
+        let writes = match update {
+            SessionUpdate::AgentMessageChunk(c) | SessionUpdate::AgentThoughtChunk(c) => {
+                c.message_id.as_ref().map(|id| id.0.to_string())
+            }
+            SessionUpdate::ToolCall(_) => None,
+            SessionUpdate::ToolCallUpdate(u) => {
+                let over = [ToolCallStatus::Completed, ToolCallStatus::Failed];
+                if u.fields.status.is_some_and(|s| over.contains(&s)) {
+                    taken_in.tool_ended();
+                }
+                return;
+            }
+            _ => return,
+        };
+        for id in taken_in.says(writes.as_ref()) {
+            taken_in.text = None;
+            let _ = self.tell.send(Heard::Steered(id, Steered::Read));
         }
     }
 
     fn take(&self, update: SessionUpdate) {
+        self.read_by(&update);
         let heard = match update {
             SessionUpdate::AgentMessageChunk(c) => {
                 let id = c.message_id.map(|id| id.0.to_string());
@@ -356,7 +504,7 @@ impl Updates {
             }
             SessionUpdate::AgentThoughtChunk(c) => self.text(true, c.content, None),
             SessionUpdate::ToolCall(call) => {
-                *super::lock(&self.message) = None;
+                super::lock(&self.taken_in).text = None;
                 let id = call.tool_call_id.0.to_string();
                 if let Some(name) = ours(call.meta.as_ref()) {
                     super::lock(&self.ours).insert(id);
@@ -420,7 +568,7 @@ impl Updates {
         let mut text = content.text;
         if !thinking {
             // Two messages in a row are two paragraphs.
-            let before = std::mem::replace(&mut *super::lock(&self.message), id.clone());
+            let before = std::mem::replace(&mut super::lock(&self.taken_in).text, id.clone());
             if before.is_some() && before != id {
                 text.insert_str(0, "\n\n");
             }
@@ -436,7 +584,8 @@ fn ours(meta: Option<&Meta>) -> Option<String> {
         .strip_prefix("mcp__")?
         .strip_prefix(NAME)?
         .strip_prefix("__")?;
-    TOOLS.contains(&name).then(|| name.to_owned())
+    // Those behind `more_tools` too: an older conversation calls them by their names.
+    (TOOLS.contains(&name) || MORE.contains(&name)).then(|| name.to_owned())
 }
 
 /// What a call of the program's own tools is.

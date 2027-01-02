@@ -492,6 +492,10 @@ impl<'a> Tracker<'a> {
             Phase::Sync => (StepKey::Install, &s.deps),
         };
         self.send(key, StepState::Failed, g, Some(message.to_string()));
+        // Both began with the lock; the one that waits for it does not go on.
+        if s.phase == Phase::Lock {
+            self.send(StepKey::Torch, StepState::Waiting, &s.torch, None);
+        }
     }
 }
 

@@ -36,6 +36,7 @@ mod transcript;
 pub use attach::drop_results;
 pub(crate) use cards::asset::pictures as asset_pictures;
 pub use entry::{Ask, ask};
+pub(crate) use lines::given;
 pub use panel::AssistantPanel;
 
 /// Development builds: the state of the downloads for a picture (`dev_app --assistant-demo SCENE`).

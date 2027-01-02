@@ -10,9 +10,15 @@ use graft_registry::NodeRegistry;
 use graft_types::{NodeId, NodeTypeRef, PortName, Type};
 use std::collections::BTreeMap;
 
-/// The node that writes a value of type `ty`: (node id, its input, a filename prefix input).
-fn sink_for(ty: Option<&Type>) -> (&'static str, &'static str, Option<&'static str>) {
+/// The node that writes a value of type `ty`: (node id, its input, a filename prefix input). With `hold` (the run saves
+/// no files) only previews.
+pub(super) fn sink_for(
+    ty: Option<&Type>,
+    hold: bool,
+) -> (&'static str, &'static str, Option<&'static str>) {
     match ty {
+        Some(Type::Image) if hold => ("PreviewImage", "images", None),
+        Some(Type::Audio) if hold => ("PreviewAudioClip", "audio", None),
         Some(Type::Image) => ("SaveImage", "images", Some("filename_prefix")),
         Some(Type::Audio) => ("SaveAudioClip", "audio", Some("filename_prefix")),
         Some(Type::Mask) => ("PreviewMask", "mask", None),
@@ -23,7 +29,7 @@ fn sink_for(ty: Option<&Type>) -> (&'static str, &'static str, Option<&'static s
 }
 
 /// The newest installed node type with this id (built-in packs come first).
-fn node_type(reg: &NodeRegistry, id: &str) -> Option<NodeTypeRef> {
+pub(super) fn node_type(reg: &NodeRegistry, id: &str) -> Option<NodeTypeRef> {
     reg.latest_nodes()
         .find(|(_, s)| s.id == id)
         .map(|(p, s)| NodeTypeRef::Plugin {
@@ -50,6 +56,7 @@ pub(super) fn sinks(
     graph: &GraphDoc,
     plan: &Plan,
     reg: &NodeRegistry,
+    hold: bool,
 ) -> Result<(GraphDoc, Vec<graft_compile::NodePath>), String> {
     let types: BTreeMap<&str, &Type> = plan
         .outputs
@@ -82,7 +89,7 @@ pub(super) fn sinks(
             targets.push(graft_compile::NodePath(o.from.node.as_str().to_owned()));
             continue;
         }
-        let (id, port, prefix) = sink_for(ty);
+        let (id, port, prefix) = sink_for(ty, hold);
         let (ty_ref, port, prefix) = match node_type(reg, id) {
             Some(t) => (t, port, prefix),
             None => (
@@ -135,22 +142,27 @@ mod tests {
         let packs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins");
         let reg = NodeRegistry::load(vec![graft_std::std_manifest()], &[packs]).unwrap();
         let latent = Type::Latent(ArchId::new("sdxl"));
-        for ty in [
+        let types = [
             Type::Image,
             Type::Audio,
             Type::Mask,
             latent,
             Type::String,
             Type::Float,
-        ] {
-            let (id, port, prefix) = sink_for(Some(&ty));
+        ];
+        for (ty, hold) in types.iter().flat_map(|ty| [(ty, false), (ty, true)]) {
+            let (id, port, prefix) = sink_for(Some(ty), hold);
             let spec = node_type(&reg, id).and_then(|t| reg.resolve(&t)).expect(id);
             assert_eq!(spec.deprecated, None, "{id}");
+            assert!(
+                !hold || spec.writes == Some(graft_types::Writes::Session),
+                "{id}"
+            );
             let input = spec.inputs.iter().find(|p| p.name.as_str() == port);
             let takes = input.expect(port).ty.concrete();
             if let Some(takes) = takes {
                 assert!(
-                    *takes == ty || id == "PreviewAny",
+                    takes == ty || id == "PreviewAny",
                     "{id}:{port} takes {takes}, not {ty}"
                 );
             }
@@ -160,6 +172,24 @@ mod tests {
                     "{id}:{prefix}"
                 );
             }
+        }
+        // What a port as a target is shown with: also a film, and one element of a list after the other.
+        let all = types.iter().chain([&Type::Video]);
+        for ty in all.flat_map(|ty| [ty.clone(), Type::List(Box::new(ty.clone()))]) {
+            let (node, port) = super::super::previews::shows(&reg, Some(&ty)).unwrap();
+            let spec = reg.resolve(&node).unwrap();
+            assert_eq!(spec.deprecated, None, "{node}");
+            assert_eq!(spec.writes, Some(graft_types::Writes::Session), "{node}");
+            let input = spec.inputs.iter().find(|p| p.name.as_str() == port);
+            let takes = input.expect(port).ty.concrete();
+            let one = match &ty {
+                Type::List(one) => one,
+                ty => ty,
+            };
+            assert!(
+                spec.id == "PreviewAny" || takes.is_none_or(|t| *t == ty || t == one),
+                "{node}:{port} takes {takes:?}, not {ty}"
+            );
         }
     }
 }

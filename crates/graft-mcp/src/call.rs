@@ -120,14 +120,19 @@ impl Call<'_> {
                 let wrong =
                     |e: &dyn std::fmt::Display| Reply::error(format!("{}: {e}", path.display()));
                 let text = std::fs::read_to_string(&path).map_err(|e| wrong(&e))?;
-                GraphDoc::load(&text).map_err(|e| wrong(&e))?
+                let graph = GraphDoc::load(&text).map_err(|e| wrong(&e))?;
+                let file = std::path::absolute(&path).map_err(|e| wrong(&e))?;
+                return Ok(GraphSource::Graph {
+                    graph,
+                    dir: file.parent().map(PathBuf::from),
+                });
             }
             (None, None) => {
                 let doc = self.doc(doc).await?;
                 return Ok(GraphSource::Doc { doc });
             }
         };
-        Ok(GraphSource::Graph { graph })
+        Ok(GraphSource::graph(graph))
     }
 
     pub(crate) fn wants_progress(&self) -> bool {

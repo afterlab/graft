@@ -93,6 +93,7 @@ fn over(under: Px, ink: Hsla) -> Px {
 }
 
 /// One filled or bordered box of the frame, in device pixels.
+#[derive(Clone, Copy)]
 struct Shape {
     rect: [f32; 4],
     mask: [f32; 4],
@@ -107,6 +108,14 @@ struct Shape {
 struct Frame(Vec<Shape>);
 
 impl Frame {
+    /// The boxes that can show in `card` or as far from it as its border is looked at: the same colours there, from a fiftieth of them.
+    fn around(&self, card: &Card) -> Frame {
+        let far = card.reach.0 as f32 + 2.0;
+        let [l, t, r, b] = card.rect;
+        let meets = |s: &[f32; 4]| s[0] < r + far && s[2] > l - far && s[1] < b + far && s[3] > t - far;
+        Frame(self.0.iter().filter(|s| meets(&s.rect) && meets(&s.mask)).copied().collect())
+    }
+
     /// The colour of the device pixel whose corner is `(x, y)`.
     fn at(&self, x: f32, y: f32) -> Px {
         let (x, y) = (x + 0.5, y + 0.5);
@@ -279,6 +288,7 @@ fn border_of(profile: &[Px], canvas: Px) -> (usize, Vec<Px>) {
 /// What is wrong with the border of `node`, if anything. `rings`: how many colours it may have from the
 /// outside in (a running card that is selected wears the selection around its own outline).
 fn fault(f: &Frame, card: &Card, rings: usize) -> Option<String> {
+    let f = &f.around(card);
     let canvas = over([0.0; 3], crate::theme::color(ColorRole::Canvas));
     let seen: Vec<(usize, f32, usize, Vec<Px>)> = (0..4)
         .flat_map(|s| card.places(s).into_iter().map(move |at| (s, at)))

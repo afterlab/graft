@@ -1,6 +1,6 @@
 [project]
 name = "graft-hunyuan-video-nodes"
-version = "0.1.5"
+version = "0.1.6"
 description = "Graft HunyuanVideo 1.5 pack: text and image to video and super-resolution on the core pack's shared nodes."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
@@ -31,7 +31,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_hunyuan_video.nodes", "graft_hunyuan_video.cards"]
 # Shares the core pack's environment group: the family reuses its shared nodes, VAE registry and text runtimes.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu126", "cu128", "cpu"] }
 
 [tool.graft.category_labels]
 "conditioning/video" = "Video"

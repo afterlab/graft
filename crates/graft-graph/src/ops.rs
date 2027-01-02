@@ -266,6 +266,36 @@ pub enum EditOp {
     RemoveSubgraph {
         id: SubgraphId,
     },
+    /// The call node `id` runs a copy of its subgraph from now on; the other calls keep the old one. Added in 0.1.6.
+    CopySubgraph {
+        scope: Scope,
+        id: NodeId,
+        /// Id of the copy; generated when absent.
+        #[serde(default)]
+        subgraph: Option<SubgraphId>,
+    },
+    /// Changes single sockets of a subgraph; those not named stay as they are, with their wires and values
+    /// ([`EditOp::SetSubgraphInterface`] takes the whole list). Names are those before the op, but in `order_*`, which puts
+    /// the sockets it names first. A new socket has the type of the port inside. Added in 0.1.6.
+    ChangeSockets {
+        id: SubgraphId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        add_inputs: Vec<NewInput>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        add_outputs: Vec<NewOutput>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        rename_inputs: BTreeMap<PortName, PortName>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        rename_outputs: BTreeMap<PortName, PortName>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        remove_inputs: Vec<PortName>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        remove_outputs: Vec<PortName>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        order_inputs: Vec<PortName>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        order_outputs: Vec<PortName>,
+    },
     ExposeInput {
         input: InterfaceInput,
     },
@@ -331,6 +361,20 @@ pub enum EditOp {
     },
 }
 
+/// An input `change_sockets` adds to a subgraph: what is given to it goes to `to`, a port inside.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct NewInput {
+    pub name: PortName,
+    pub to: InPortRef,
+}
+
+/// An output `change_sockets` adds to a subgraph: it gives what the port `from` inside gives.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct NewOutput {
+    pub name: PortName,
+    pub from: OutPortRef,
+}
+
 /// One scope as it was before an edit. `state: None` means the scope (a subgraph) did not exist.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ScopeSnapshot {
@@ -373,6 +417,12 @@ pub struct Applied {
     /// them (the app's gestures make those in the same step; an agent's edit does only what it says). PROVISIONAL in 0.1.1.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fitting: Vec<crate::Fitting>,
+    /// `e_...`: the edit, for its changes and for taking it back while the document is open. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<String>,
+    /// The edit in numbers. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::EditSummary>,
 }
 
 /// Fine-grained invalidation for the UI and MCP: no full reloads.

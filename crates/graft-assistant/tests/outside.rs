@@ -4,7 +4,7 @@
 
 use graft_assistant::{
     Assistant, Snapshot, State, Talk,
-    chats::{Draft, End, Entry, Help, Part, ToolState, ToolUse, Turn},
+    chats::{Draft, End, Entry, Help, Part, SaidState, ToolState, ToolUse, Turn},
     fake::{Fake, Step},
     models::Choice,
     outside::{Agent, Agents},
@@ -15,6 +15,11 @@ use graft_core::{
     graph::{Origin, TurnEdits},
     types::{Asset, AssetEdit, AssetKind, FileInput, NewAsset},
 };
+#[path = "outside/changes.rs"]
+mod changes;
+#[path = "outside/conversations.rs"]
+mod conversations;
+
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -46,6 +51,8 @@ fn engine(dir: &Path) -> Arc<LocalEngine> {
     let config = Config {
         data_dir: dir.join("data"),
         outputs_dir: dir.join("outputs"),
+        // Never the folder of whoever runs the tests.
+        workflows_dir: Some(dir.join("workflows")),
         ..Config::defaults()
     };
     LocalEngine::start(config, false).unwrap()
@@ -1162,6 +1169,10 @@ async fn an_asset_named_in_a_message_goes_with_it_and_no_other() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_the_local_model_read_of_the_assets_is_not_told_to_a_program() {
     for agent in Agent::ALL {
+        let folder = format!("graft-out-handed-{}-{}", agent.id(), std::process::id());
+        let result = std::env::temp_dir()
+            .join(folder)
+            .join("outputs/fox-one.png");
         let steps = vec![
             Step::call("list_assets", json!({"look": true})),
             Step::call("list_assets", json!({"name": "zoltan", "look": true})),
@@ -1169,20 +1180,33 @@ async fn what_the_local_model_read_of_the_assets_is_not_told_to_a_program() {
                 "edit_asset",
                 json!({"do": "set", "name": "zoltan", "description": "OTHER words"}),
             ),
+            Step::call("view_result", json!({"of": [result], "details": true})),
             Step::say("You have two."),
         ];
         let app = app_with("handed", agent, &[], steps, true).await;
+        conversations::made_before(&app);
         let assets = shelf(&app).await;
         let talk = app.talk();
         app.assistant.use_model(Choice::Recommended);
         let s = ask(&talk, "What do I have?").await;
         assert!(tools(&s)[1].result.contains("STORY of zoltan"));
+        // A result it looked at is not passed on either: a program asks for that itself.
+        let looked = &tools(&s)[3].result;
+        assert!(looked.contains("a red fox"), "{looked}");
         app.assistant.use_model(Choice::Outside(agent));
         let heard = text(&ask(&talk, "heard").await);
         assert!(heard.contains("Assistant: You have two."), "{heard}");
         assert!(heard.contains("not passed on"), "{heard}");
         app.never(
-            &["raincoat", "SAILOR", "OTHER", "TAG_film", "LABEL_", "STORY"],
+            &[
+                "raincoat",
+                "SAILOR",
+                "OTHER",
+                "TAG_film",
+                "LABEL_",
+                "STORY",
+                "a red fox",
+            ],
             "nobody was asked",
         );
         app.never_at_all(&assets);
@@ -1563,24 +1587,63 @@ async fn every_tool_works_on_a_workflow_with_assets() {
             "mark_outputs" => json!({"paths": [], "mark": "keep"}),
             "list_assets" => json!({"name": "mira"}),
             "edit_asset" => json!({"do": "set", "name": "mira", "tags": ["TAG_film"]}),
+            "import_model" => json!({"path": "nothing/there.safetensors"}),
+            "queue" => json!({"action": "list"}),
+            "view_result" => json!({"of": ["output:1"]}),
+            "more_tools" => json!({"tool": "memory"}),
+            "workflows" => json!({"action": "compare", "with": doc.0}),
+            "edit_more" => {
+                json!({"ops": [{"op": "copy_subgraph", "id": "n_none"}], "preview": true})
+            }
+            "edit_frames" => {
+                json!({"frames": [{"do": "add", "title": "Coders", "nodes": ["n_te"]}]})
+            }
             _ => json!({}),
         };
-        for name in graft_assistant::agent::TOOLS {
-            let s = through(&talk, &step(name, calls(name)), name.ends_with("_assets")).await;
+        // Those behind `more_tools` both ways: by their names, as an older chat calls them, and through it.
+        use graft_assistant::agent::{MORE, TOOLS};
+        let named = TOOLS.iter().chain(&MORE).map(|n| (*n, step(n, calls(n))));
+        let door = MORE.iter().map(|n| {
+            let through = json!({"tool": n, "arguments": calls(n)});
+            (*n, step("more_tools", through))
+        });
+        for (name, message) in named.chain(door) {
+            let s = through(&talk, &message, name.ends_with("_assets")).await;
             let used = tools(&s);
+            assert_eq!(used[0].name, name);
             let result = &used[0].result;
             assert!(!result.contains("missing field"), "{name}: {result}");
             let refused = [
+                "import_model",
                 "download_models",
                 "prepare_workflow",
                 "run",
                 "open_template",
                 "edit_asset",
+                // Nothing was run, and no call of a subgraph is there.
+                "view_result",
+                "edit_more",
             ];
             assert!(
                 used[0].state == ToolState::Done || refused.contains(&name),
                 "{name}: {result}"
             );
+        }
+        // Their other ways.
+        for (name, args) in [
+            ("get_graph", json!({"since": 0})),
+            ("get_graph", json!({"nodes": ["n_edit"]})),
+            ("validate_graph", json!({"path": true})),
+            ("validate_graph", json!({"targets": ["n_save"]})),
+            ("validate_graph", json!({"group": "model.missing"})),
+            (
+                "edit_graph",
+                json!({"preview": true, "ops": [{"op": "set_input", "to": "n_base:steps", "value": 8}]}),
+            ),
+        ] {
+            let s = through(&talk, &step(name, args), false).await;
+            let used = tools(&s);
+            assert_eq!(used[0].state, ToolState::Done, "{name}: {}", used[0].result);
         }
         // A workflow that brings the asset along says in its table where the files are, and the LoRA.
         let mut brought = graph.clone();
@@ -1766,4 +1829,308 @@ async fn a_picture_of_the_workflow_keeps_back_what_the_program_was_not_shown() {
         app.engine.pending_approvals().is_empty(),
         "looking at the canvas asks nothing"
     );
+}
+
+// --- a message while it works -----------------------------------------------------------------------------------------
+
+/// What the user said into this turn, and how it was read: in the turn, or after a stop for it.
+fn said(turn: &Turn) -> Vec<(&str, SaidState, bool)> {
+    let said = turn.said();
+    said.map(|s| (s.draft.text.as_str(), s.state, s.stopped))
+        .collect()
+}
+
+fn waiting(s: &Snapshot) -> Vec<&str> {
+    let waiting = s.chat.waiting.iter();
+    waiting.map(|w| w.draft.text.as_str()).collect()
+}
+
+/// The words of the turn and what the user said, in order.
+fn order(s: &Snapshot) -> Vec<String> {
+    let part = |p: &Part| match p {
+        Part::Text { text } => text.trim().to_owned(),
+        Part::Said(s) => format!("> {}", s.draft.text),
+        Part::Tool(u) => format!("[{}]", u.name),
+        Part::Thinking { .. } => "...".into(),
+    };
+    last(s).parts.iter().map(part).collect()
+}
+
+const WAYS: [&[&str]; 2] = [&[], &["--no-steering"]];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_into_the_turn_is_read_on_the_way() {
+    for agent in Agent::ALL {
+        let app = app("steer", agent).await;
+        let talk = app.talk();
+        talk.send("slow 20\nsay The end".into());
+        until(&talk, "some words", |s| text(s).contains("w3 ")).await;
+        talk.steer("say first".into());
+        talk.steer("say second".into());
+        let s = ended(&talk).await;
+        let turn = last(&s);
+        assert_eq!(
+            (s.chat.turns().count(), &turn.end),
+            (1, &Some(End::Answered))
+        );
+        let read = |t| (t, SaidState::Read, false);
+        assert_eq!(said(turn), [read("say first"), read("say second")]);
+        // Nothing it was writing was lost, and no sentence is cut in two.
+        let order = order(&s);
+        assert!(
+            order[0].starts_with("w0 ") && order[0].ends_with("w19"),
+            "{order:?}"
+        );
+        assert_eq!(order[1..3], ["> say first", "> say second"]);
+        let after: String = order[3..].concat();
+        assert!(
+            after.contains("first") && after.ends_with("The end"),
+            "{order:?}"
+        );
+        let log = app.log();
+        let way = ["turn/steer", "_session/steering"];
+        let steers: Vec<&Value> = log
+            .iter()
+            .filter(|m| way.iter().any(|w| m["method"] == *w))
+            .collect();
+        assert_eq!(steers.len(), 2);
+        let ids: Vec<&str> = turn.said().map(|s| s.id.as_str()).collect();
+        if agent == Agent::Codex {
+            for (steer, id) in steers.iter().zip(ids) {
+                assert_eq!(steer["params"]["clientUserMessageId"], id);
+                assert_eq!(steer["params"]["expectedTurnId"], "u1");
+            }
+        }
+        // Only the newest brings the workflow.
+        assert!(steers[1].to_string().contains("<workflow>"));
+        assert!(!log.iter().any(|m| m["method"] == "turn/interrupt"));
+    }
+}
+
+/// One that takes no message is stopped where no tool works, and goes on with it in the same conversation.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_that_takes_none_is_stopped_for_it_and_the_turn_goes_on() {
+    for agent in Agent::ALL {
+        let app = app_with("steer-none", agent, &["--no-steering"], Vec::new(), true).await;
+        let talk = app.talk();
+        let pid = text(&ask(&talk, "pid").await);
+        let message = format!("{}\nslow 5000", add("one"));
+        talk.send(message.as_str().into());
+        until(&talk, "some words", |s| text(s).contains("w3 ")).await;
+        talk.steer(format!("{}\npid", add("two")).as_str().into());
+        let s = ended(&talk).await;
+        assert_eq!(last(&s).end, Some(End::Answered));
+        let [(_, state, stopped)] = said(last(&s))[..] else {
+            panic!("{:?}", last(&s));
+        };
+        assert_eq!((state, stopped), (SaidState::Read, true));
+        assert!(
+            text(&s).contains("w3 ") && text(&s).ends_with(&pid),
+            "{}",
+            text(&s)
+        );
+        assert_eq!(app.nodes().await, ["one", "two"]);
+        // It was told only what is new.
+        let prompt = ["turn/start", "session/prompt"];
+        let log = app.log();
+        let newest = log
+            .iter()
+            .rfind(|m| prompt.iter().any(|p| m["method"] == *p))
+            .unwrap();
+        assert!(!newest.to_string().contains("<conversation>"), "{newest}");
+        talk.undo(&last(&s).id.clone());
+        assert!(app.nodes().await.is_empty(), "one Undo for all of it");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_waits_for_the_answer_to_a_question() {
+    for agent in Agent::ALL {
+        for (way, args) in WAYS.into_iter().enumerate() {
+            let app = app_with(&format!("steer-ask{way}"), agent, args, Vec::new(), true).await;
+            let talk = app.talk();
+            // A question of its own tool.
+            talk.send("own ls\nslow 20".into());
+            until(&talk, "a question", |s| {
+                matches!(s.state, State::Question(_))
+            })
+            .await;
+            talk.steer("say then this".into());
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let s = talk.snapshot();
+            assert!(matches!(s.state, State::Question(_)), "the question stays");
+            assert_eq!(said(last(&s))[0].1, SaidState::Waiting);
+            answer(&talk, true, false).await;
+            let s = ended(&talk).await;
+            assert_eq!(
+                said(last(&s)),
+                [("say then this", SaidState::Read, way == 1)]
+            );
+            assert_eq!(s.chat.turns().count(), 1);
+            assert!(text(&s).contains("then this"), "{way}: {s:?}");
+            assert_eq!(tools(&s)[0].state, ToolState::Done, "{:?}", tools(&s));
+            // Answered with the message itself: the tool is refused.
+            talk.send("own ls\nslow 20".into());
+            let s = until(&talk, "a question", |s| {
+                matches!(s.state, State::Question(_))
+            })
+            .await;
+            let State::Question(q) = s.state else {
+                unreachable!()
+            };
+            talk.answer_with(&q.id, "say rather this".into());
+            let s = ended(&talk).await;
+            assert!(text(&s).contains("rather this"), "{}", text(&s));
+            assert_eq!(tools(&s)[0].state, ToolState::Failed);
+        }
+    }
+}
+
+/// The run that a tool of Graft started goes on, and the program reads the message with the answer of that tool.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_goes_on_while_the_program_reads_the_message() {
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    for agent in Agent::ALL {
+        for (way, args) in WAYS.into_iter().enumerate() {
+            let app = app_with(&format!("steer-run{way}"), agent, args, Vec::new(), true).await;
+            let talk = app.talk();
+            ask(&talk, &request(&url)).await;
+            // One that takes no message while it works is stopped for it, and needs to be at work still: what comes at its
+            // very end is the next message.
+            let then = ["say The end", "slow 200\nsay The end"][way];
+            talk.send(format!("tool run {{}}\n{then}").as_str().into());
+            answer(&talk, true, false).await;
+            let mut open = server.accept().await.unwrap();
+            talk.steer("say how long?".into());
+            let s = ended(&talk).await;
+            assert_eq!(last(&s).end, Some(End::Answered));
+            let run = tools(&s).first().copied();
+            let run = run.unwrap_or_else(|| panic!("the message became a turn of its own: {s:?}"));
+            assert!(run.result.starts_with(graft_assistant::GOES_ON), "{run:?}");
+            assert_eq!(said(last(&s))[0].1, SaidState::Read);
+            assert!(text(&s).contains("how long?"), "{}", text(&s));
+            let jobs = app.engine.runtime().jobs();
+            assert_eq!(jobs[0].status, JobStatus::Running);
+            app.engine.cancel(jobs[0].job.clone()).await.unwrap();
+            let later =
+                b"HTTP/1.1 429 Too Many Requests\r\nretry-after: 1\r\ncontent-length: 0\r\n\r\n";
+            let _ = tokio::io::AsyncWriteExt::write_all(&mut open.0, later).await;
+        }
+    }
+}
+
+/// Whatever the moment: read in the turn, or the next message. Never lost, never twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_at_the_end_of_the_turn_is_sent_once() {
+    for agent in Agent::ALL {
+        for (way, args) in [&["--late-steering"][..], &[], &["--no-steering"]]
+            .into_iter()
+            .enumerate()
+        {
+            let app = app_with(&format!("steer-end{way}"), agent, args, Vec::new(), true).await;
+            for n in 0..25_u64 {
+                let talk = app.assistant.new_chat(&app.doc).unwrap();
+                talk.send("slow 2".into());
+                if n > 0 {
+                    until(&talk, "a word", |s| text(s).contains("w0")).await;
+                    tokio::time::sleep(Duration::from_millis(n * 2)).await;
+                }
+                talk.steer("say late".into());
+                let once = |s: &Snapshot| {
+                    let sent = s.chat.turns().filter(|t| t.draft.text == "say late");
+                    let read = s.chat.turns().flat_map(|t| t.said());
+                    sent.count() + read.filter(|s| s.is_read()).count()
+                };
+                let s = until(&talk, "it", |s| s.state == State::Idle && once(s) > 0).await;
+                let words: String = s
+                    .chat
+                    .turns()
+                    .flat_map(|t| &t.parts)
+                    .filter_map(|p| match p {
+                        Part::Text { text } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(
+                    (once(&s), words.matches("late").count()),
+                    (1, 1),
+                    "{:?}",
+                    s.chat
+                );
+                assert!(s.chat.waiting.is_empty());
+                assert!(s.chat.turns().all(|t| t.end == Some(End::Answered)));
+                if way == 0 {
+                    assert_eq!(s.chat.turns().count(), 2, "it was too late");
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_or_a_lost_program_gives_back_what_was_not_read() {
+    for agent in Agent::ALL {
+        let app = app("steer-stop", agent).await;
+        let talk = app.talk();
+        talk.send("slow 5000".into());
+        until(&talk, "some words", |s| text(s).contains("w3 ")).await;
+        talk.steer("say one".into());
+        talk.send("say after".into());
+        until(&talk, "it is given", |s| {
+            said(last(s))[0].1 == SaidState::Given
+        })
+        .await;
+        let id = last(&talk.snapshot()).said().next().unwrap().id.clone();
+        assert_eq!(talk.take(&id), None, "it is on its way");
+        let s = stopped(&app, &talk, "a message on its way").await;
+        assert_eq!(waiting(&s), ["say one", "say after"]);
+        assert!(said(last(&s)).is_empty());
+        assert_eq!(talk.take_waiting().len(), 2);
+        // The program goes, with a message it was given.
+        talk.send("slow 20\ncrash".into());
+        until(&talk, "some words", |s| text(s).contains("w3 ")).await;
+        talk.steer("say two".into());
+        let s = ended(&talk).await;
+        assert!(matches!(last(&s).end, Some(End::Failed(_))), "{s:?}");
+        // Read before the crash, or still there: in the chat either way.
+        let read = said(last(&s)).len();
+        assert_eq!(read + waiting(&s).len(), 1);
+        talk.go_on();
+        let s = ended(&talk).await;
+        assert_eq!(last(&s).end, Some(End::Answered));
+        assert!(text(&s).contains("two"), "{}", text(&s));
+        assert_eq!(said(last(&s)).len(), 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_and_assets_in_such_a_message_go_by_the_same_rules() {
+    for agent in Agent::ALL {
+        for (way, args) in WAYS.into_iter().enumerate() {
+            let app = app_with(&format!("steer-files{way}"), agent, args, Vec::new(), true).await;
+            let assets = shelf(&app).await;
+            let picture = app.dir.join("sketch.png");
+            let one = image::RgbImage::from_pixel(40, 30, image::Rgb([1, 2, 3]));
+            one.save(&picture).unwrap();
+            let talk = app.talk();
+            ask(&talk, &add("sky")).await;
+            talk.send("slow 40".into());
+            until(&talk, "some words", |s| text(s).contains("w3 ")).await;
+            app.never(&["raincoat"], "before it was named");
+            talk.steer(Draft {
+                text: "say with @mira".into(),
+                pictures: vec![picture],
+                nodes: vec!["sky".into()],
+                ..Draft::default()
+            });
+            let s = ended(&talk).await;
+            assert_eq!(said(last(&s))[0].1, SaidState::Read);
+            let wire = app.wire();
+            assert!(wire.contains("raincoat"), "what it names goes with it");
+            assert!(wire.contains("attachment:1 (picture)"));
+            app.never(&["SAILOR", "LABEL_story of zoltan"], "not named");
+            app.never_at_all(&assets);
+        }
+    }
 }

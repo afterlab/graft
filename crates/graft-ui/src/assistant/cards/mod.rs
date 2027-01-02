@@ -53,7 +53,8 @@ impl Cards {
             plans: HashMap::new(),
             remember: Default::default(),
             answered: HashMap::new(),
-            focus: cx.focus_handle().tab_stop(false),
+            // Among its buttons, which Tab goes to from here.
+            focus: cx.focus_handle().tab_index(1).tab_stop(false),
             focused: None,
             refocus: false,
             work: None,
@@ -109,8 +110,9 @@ pub(super) fn fact(label: &str, value: impl Into<SharedString>) -> Div {
     div()
         .w_full()
         .flex()
+        .flex_wrap()
         .items_start()
-        .gap(theme::px_space(tk::Space::S))
+        .gap_x(theme::px_space(tk::Space::S))
         .pl(theme::px_space(tk::Space::Gutter))
         .child(
             div()
@@ -119,7 +121,15 @@ pub(super) fn fact(label: &str, value: impl Into<SharedString>) -> Div {
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(label.to_owned()),
         )
-        .child(div().flex_1().min_w_0().child(value.into()))
+        .child(beside(value))
+}
+
+/// What stands beside a label; under it where a word or two would fill the line (a narrow panel at 200 %).
+pub(in crate::assistant) fn beside(value: impl Into<SharedString>) -> Div {
+    div()
+        .flex_1()
+        .min_w(theme::px_size(tk::Size::ChatDetailLabel))
+        .child(value.into())
 }
 
 /// A sentence under a card's title, muted.
@@ -192,7 +202,13 @@ pub(super) fn button(
         .when(!main, |b| {
             b.hover(|s| s.bg(theme::color(tk::ColorRole::Field)))
         })
-        .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::BorderActive)))
+        .focus_visible(move |s| {
+            // On the blue button the edge of the others is hardly seen.
+            s.border_color(theme::color(match main {
+                true => tk::ColorRole::OnAccent,
+                false => tk::ColorRole::BorderActive,
+            }))
+        })
         .type_role(tk::TypeRole::Ui)
         .child(label)
 }

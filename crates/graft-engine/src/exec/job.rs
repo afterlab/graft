@@ -82,6 +82,13 @@ pub(crate) struct JobState {
     pub priority: i32,
     /// The batch it is a run of, by its first job.
     pub batch: Option<JobId>,
+    /// Its place in that batch.
+    pub place: Option<JobBatch>,
+    /// The agent that began it; none: the user.
+    pub by: Option<String>,
+    /// Since when it runs, and how long it ran once it has ended.
+    pub ran: Mutex<(Option<Instant>, Option<u64>)>,
+    pub log: Mutex<crate::runs::JobLog>,
     pub snap: Mutex<JobSnapshot>,
     pub cancel: Cancel,
     /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
@@ -108,11 +115,19 @@ impl JobState {
             outputs: Vec::new(),
             info: BTreeMap::new(),
             paused: None,
+            held: Vec::new(),
+            not_run: Vec::new(),
+            values: BTreeMap::new(),
+            elapsed_ms: None,
         };
         Self {
             id,
             priority,
             batch: None,
+            place: None,
+            by: None,
+            ran: Mutex::default(),
+            log: Mutex::default(),
             snap: Mutex::new(snap),
             cancel: Cancel::new(),
             fix: Mutex::default(),
@@ -124,7 +139,16 @@ impl JobState {
     }
 
     pub fn snapshot(&self) -> JobSnapshot {
-        crate::lock(&self.snap).clone()
+        JobSnapshot {
+            elapsed_ms: self.elapsed_ms(),
+            ..crate::lock(&self.snap).clone()
+        }
+    }
+
+    /// How long it has run, or ran; none before it starts.
+    pub fn elapsed_ms(&self) -> Option<u64> {
+        let (began, took) = *crate::lock(&self.ran);
+        took.or_else(|| Some(began?.elapsed().as_millis() as u64))
     }
 }
 
@@ -150,6 +174,12 @@ pub(crate) struct JobCtx {
     pub outputs_dir: PathBuf,
     /// The open document it runs (`JobSpec.doc`).
     pub doc: Option<String>,
+    /// What it must not do.
+    pub holding: crate::Holding,
+    /// The nodes that were added to preview a port, by their paths, and the node and port each stands for.
+    pub shown: BTreeMap<String, (String, String)>,
+    /// Write the manifest beside each output too (`[outputs] details_file` when it started).
+    pub beside: bool,
     pub graph_json: String,
     /// The names of assets the workflow uses, and where one that was written during the run is told already.
     pub names: graft_types::asset_names::KnownNames,
@@ -177,6 +207,9 @@ impl JobCtx {
         n: &PlanNode,
         inputs: &BTreeMap<PortName, Value>,
     ) -> Result<PathBuf, String> {
+        if self.holding.hold.files {
+            return Ok(self.temp_dir());
+        }
         let own = folder_input(n).and_then(|p| inputs.get(p)?.as_const());
         match own {
             Some(ConstValue::String(text)) => graft_types::folder::resolve(&self.outputs_dir, text),
@@ -187,6 +220,82 @@ impl JobCtx {
     /// This job's preview folder, `<session temp>/<job>/` (removed with the session).
     pub fn temp_dir(&self) -> PathBuf {
         self.rt.config.temp_dir.join(&self.id().0)
+    }
+
+    /// The folder nodes are told the run's files go to: one of the session when the run holds files.
+    pub fn outputs_root(&self) -> PathBuf {
+        match self.holding.hold.files {
+            true => self.temp_dir(),
+            false => self.outputs_dir.clone(),
+        }
+    }
+
+    /// The run does not perform this node.
+    pub fn held(&self, entry: graft_graph::HeldNode) {
+        let mut snap = crate::lock(&self.state.snap);
+        // A node that runs once per element of a list has one path.
+        if snap.held.contains(&entry) {
+            return;
+        }
+        snap.held.push(entry.clone());
+        drop(snap);
+        let path = entry.node.clone();
+        self.emit(RunEvent::NodeHeld {
+            job: self.id().clone(),
+            held: entry,
+        });
+        self.set_node(&path, NodeRunState::Skipped);
+    }
+
+    /// This node does not run, and why. It is no failure.
+    pub fn not_run(&self, path: &str, why: String) {
+        let entry = graft_graph::NotRun {
+            node: path.to_owned(),
+            why,
+        };
+        let mut snap = crate::lock(&self.state.snap);
+        if !snap.not_run.contains(&entry) {
+            snap.not_run.push(entry);
+        }
+        drop(snap);
+        self.set_node(path, NodeRunState::Skipped);
+    }
+
+    /// The first node this run held that is one of these or inside of one.
+    pub fn held_in(&self, nodes: &[String]) -> Option<String> {
+        let snap = crate::lock(&self.state.snap);
+        let inside = |node: &str| {
+            let mut rests = nodes.iter().filter_map(|n| node.strip_prefix(n.as_str()));
+            rests.any(|rest| rest.is_empty() || rest.starts_with(['/', '[']))
+        };
+        let held = snap.held.iter().find(|h| inside(&h.node));
+        held.map(|h| h.node.clone())
+    }
+
+    /// The nodes that still wait at the end of a run that held something and that no cached result made unnecessary:
+    /// only a node that did not run would have read them.
+    pub fn unread(&self, body: &super::BodyData) -> Vec<String> {
+        let snap = crate::lock(&self.state.snap);
+        if snap.held.is_empty() {
+            return Vec::new();
+        }
+        let state = |i: usize| snap.nodes.get(&body.nodes[i].path.0);
+        let mut behind = vec![false; body.nodes.len()];
+        for (i, n) in body.nodes.iter().enumerate().rev() {
+            if behind[i] || state(i) == Some(&NodeRunState::Cached) {
+                let links = n.inputs.values().filter_map(super::body::link_of);
+                links.for_each(|j| behind[j] = true);
+            }
+        }
+        // A lifted region is not among the states until it ran; its members wait from the start.
+        let open = (0..behind.len())
+            .filter(|i| !behind[*i] && matches!(state(*i), None | Some(NodeRunState::Queued)));
+        let names = open.flat_map(|i| {
+            crate::holding::shown(&body.nodes[i], |r| Some(&body.regions.get(r)?.body.nodes))
+        });
+        names
+            .filter(|name| snap.nodes.get(name) == Some(&NodeRunState::Queued))
+            .collect()
     }
 
     /// Waits for the worker slot when the job started without it: every result it needs was cached, and one has gone since.
@@ -260,10 +369,12 @@ impl JobCtx {
     }
 
     pub fn log(&self, level: &str, source: &str, message: impl Into<String>) {
+        let message = message.into();
+        crate::lock(&self.state.log).add(source, &message);
         self.emit(RunEvent::Log {
             level: level.into(),
             source: source.into(),
-            message: message.into(),
+            message,
         });
     }
 
@@ -293,6 +404,7 @@ impl JobCtx {
 
     /// Shows `message` on the node.
     pub(crate) fn warn(&self, path: &str, message: String) {
+        crate::lock(&self.state.log).warn(path, &message);
         self.emit(RunEvent::NodeWarning {
             job: self.id().clone(),
             node: path.to_owned(),
@@ -417,12 +529,15 @@ impl JobCtx {
             .insert(path.to_owned(), ms);
     }
 
-    pub fn count(&self, hit: bool) {
+    /// `hit`: the node whose result was there already; none: one that had to be made.
+    pub fn count(&self, hit: Option<&str>) {
         let mut m = crate::lock(&self.manifest);
-        if hit {
-            m.cache.hits += 1;
-        } else {
-            m.cache.misses += 1;
+        match hit {
+            Some(path) => {
+                m.cache.hits += 1;
+                m.cache.nodes.push(path.to_owned());
+            }
+            None => m.cache.misses += 1,
         }
     }
 
@@ -442,6 +557,7 @@ impl JobCtx {
                         message: message.clone(),
                     },
                 );
+                crate::lock(&self.state.log).error();
                 let fix = crate::lock(&self.state.fix).clone();
                 let mut s = crate::lock(&self.state.snap);
                 if s.error.is_none() {
@@ -458,6 +574,7 @@ impl JobCtx {
                 self.state.cancel.cancel(CancelReason::JobFailed);
             }
             Fail::Skipped => self.set_node(path, NodeRunState::Skipped),
+            Fail::Held { node } => self.not_run(path, crate::holding::needs(node)),
             Fail::Cancelled => {
                 if crate::lock(&self.state.started).contains_key(path) {
                     self.set_node(path, NodeRunState::Cancelled);

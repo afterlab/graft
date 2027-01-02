@@ -252,6 +252,7 @@ impl Shell {
         Some(
             div()
                 .id("memory-card")
+                .child(crate::tip::popover("memory-card-mark"))
                 .absolute()
                 .bottom(chrome::status_bar_height())
                 .left(left)

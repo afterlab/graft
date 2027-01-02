@@ -250,6 +250,8 @@ pub enum Size {
     ChatDetailLabel,
     /// The tallest the list of nodes and results over the box gets.
     ChatListMax,
+    /// The messages that wait over the box, before their list scrolls.
+    ChatWaitingMax,
     /// The Right Sidebar's least width when it is first opened for the Assistant.
     ChatPanelWidth,
     /// From this width on the Assistant's list of chats stands beside the chat; a narrower panel opens it from the
@@ -380,6 +382,7 @@ pub fn size(s: Size) -> f32 {
         ChatSent => 200.0,
         ChatDetailLabel => 84.0,
         ChatListMax => 240.0,
+        ChatWaitingMax => 120.0,
         ChatPanelWidth => 360.0,
         ChatThreadsWide => 600.0,
         ChatThreadsWidth => 240.0,
@@ -643,6 +646,9 @@ pub mod dialog {
     pub const LARGE: f32 = 760.0;
     /// The least height a dialog beside something on screen gets; with less room it stands in the middle.
     pub const BESIDE_MIN: f32 = 180.0;
+    /// How high the picture of what a question is about stands: of one thing, and of each of several.
+    pub const PICTURE: f32 = 160.0;
+    pub const PICTURE_SMALL: f32 = 64.0;
 }
 
 /// The Start page.
@@ -818,6 +824,8 @@ pub mod timing {
     pub const SAVED_NOTE: Duration = Duration::from_millis(2500);
     /// Work in the background that takes longer than this says that it goes on.
     pub const BUSY_AFTER: Duration = Duration::from_millis(400);
+    /// A key that goes down again within this time after it came up was held: X11 tells a repeat like that.
+    pub const KEY_REPEAT: Duration = Duration::from_millis(20);
     /// Typing that stops for this long and goes on is a new undo step.
     pub const TYPING_PAUSE: Duration = Duration::from_millis(1000);
     /// After an edit, this long without another one until the names of assets in the texts are looked at again.

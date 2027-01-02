@@ -1,10 +1,17 @@
 //! What is known about a run before it is asked for: whether it can run, and whether several runs would differ.
 
-use super::{LocalEngine, run::RunRequestParts};
-use crate::{CoreError, GraphSource, Result, RunTargets, util::other};
-use graft_compile::{Plan, PlanInput};
-use graft_graph::Diagnostics;
-use std::{collections::HashMap, sync::Arc};
+use super::{
+    LocalEngine,
+    run::{RunRequestParts, Source, root_diagnostic},
+};
+use crate::{CheckReport, CheckRequest, CoreError, GraphSource, Result, RunTargets, util::other};
+use graft_compile::{Examined, Plan, PlanInput, PlanNode, Region};
+use graft_graph::{CheckLevel, Diagnostic, Diagnostics, GraphDoc, RunPath, Severity, level_of};
+use graft_workers::{EnvId, EnvState};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 /// See [`LocalEngine::check_run`].
 #[derive(Clone, Debug)]
@@ -127,6 +134,240 @@ impl LocalEngine {
         tokio::task::spawn_blocking(check)
             .await
             .map_err(|e| -> CoreError { other(format!("compiler panicked: {e}")) })
+    }
+}
+
+/// What was found in a workflow.
+struct Found {
+    problems: Diagnostics,
+    /// Beside each problem: whether a run is refused for it.
+    stops: Vec<bool>,
+    /// What a run would do, when the check went as far.
+    run: Option<Examined>,
+}
+
+impl LocalEngine {
+    /// What the document itself shows: for an open one its session's check.
+    pub(super) fn document_problems(
+        &self,
+        src: &GraphSource,
+        source: &Source,
+    ) -> Result<Diagnostics> {
+        Ok(match src {
+            GraphSource::Doc { doc } => self
+                .with_session(doc, |s| s.validation())
+                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?(
+            ),
+            _ => self.new_session(source.graph.clone()).1.diagnostics,
+        })
+    }
+
+    /// The second half of `validate`: `document` is what the document check found.
+    pub(super) async fn problems(
+        &self,
+        source: Source,
+        document: Diagnostics,
+    ) -> Result<Diagnostics> {
+        let all = self.find(source, document, &RunTargets::AllOutputs).await?;
+        Ok(all.problems)
+    }
+
+    /// The problems of the document, of its files and of a run of these targets, each once.
+    async fn find(
+        &self,
+        source: Source,
+        document: Diagnostics,
+        targets: &RunTargets,
+    ) -> Result<Found> {
+        let graph = source.graph.clone();
+        let mut own = document.0;
+        own.extend(self.file_diagnostics(&graph, source.dir.as_deref()));
+        let mut run = self.preflight(source, targets).await?;
+        let compiled = match &mut run.plan {
+            Ok(plan) => std::mem::take(&mut plan.diagnostics).0,
+            Err(diagnostics) => std::mem::take(diagnostics).0,
+        };
+        // The run decides what counts: a branch it does not take stops nothing.
+        for d in &mut own {
+            if let Some(node) = &d.node
+                && let Some(why) = run.left(&d.scope, node, d.port.as_ref()).map(str::to_owned)
+            {
+                d.not_now(&why);
+            }
+        }
+        if !matches!(targets, RunTargets::AllOutputs) {
+            own.iter_mut()
+                .for_each(|d| outside(d, &graph, &run, &compiled));
+        }
+        let mut found = Found {
+            problems: Diagnostics(Vec::with_capacity(own.len() + compiled.len())),
+            stops: Vec::new(),
+            run: Some(run),
+        };
+        let own = own.into_iter().map(|d| (d, false));
+        let compiled = compiled.into_iter().map(|d| {
+            let stops = d.severity == Severity::Error;
+            (d, stops)
+        });
+        for (d, stops) in own.chain(compiled) {
+            let all = &mut found.problems.0;
+            match all.iter().position(|k| same_problem(k, &d)) {
+                Some(at) => {
+                    let kept = &mut all[at];
+                    kept.severity = kept.severity.max(d.severity);
+                    kept.hint = kept.hint.take().or(d.hint);
+                    found.stops[at] |= stops;
+                }
+                None => {
+                    all.push(d);
+                    found.stops.push(stops);
+                }
+            }
+        }
+        found.problems.label_ports(&graph, &*self.specs());
+        found.problems.give_ids(&graph);
+        Ok(found)
+    }
+
+    /// See [`EngineApi::check`](crate::EngineApi::check).
+    pub(super) async fn check_by_level(&self, req: CheckRequest) -> Result<CheckReport> {
+        let level = req.level.unwrap_or(CheckLevel::Resource);
+        let source = self.source_graph(&req.source)?;
+        let graph = source.graph.clone();
+        let document = self.document_problems(&req.source, &source)?;
+        let mut found = match level {
+            CheckLevel::Structural => Found {
+                stops: vec![false; document.0.len()],
+                problems: document,
+                run: None,
+            },
+            _ => self.find(source, document, &req.targets).await?,
+        };
+        if level == CheckLevel::Resource
+            && let Some(run) = &found.run
+        {
+            let missing = self.not_ready(&run.environments);
+            found.stops.extend(missing.iter().map(|_| false));
+            found.problems.0.extend(missing);
+            found.problems.give_ids(&graph);
+        }
+        // What stops the run belongs to what the run would do, a missing model too.
+        let listed = |code: &str, stops: bool| {
+            level_of(code) <= level || (stops && level == CheckLevel::Execution)
+        };
+        let all = found.problems.0.into_iter().zip(found.stops);
+        let all: Vec<(Diagnostic, bool)> =
+            all.filter(|(d, stops)| listed(&d.code, *stops)).collect();
+        let stopping = all.iter().filter(|(_, stops)| *stops);
+        let missing = stopping.filter_map(|(d, _)| d.id.clone()).collect();
+        let run = found.run.filter(|_| level >= CheckLevel::Execution);
+        let (path, unproven) = match run {
+            Some(mut run) => {
+                let mut path = RunPath {
+                    missing,
+                    ..RunPath::default()
+                };
+                if !req.hold.is_none() {
+                    let (nodes, regions) = match &run.plan {
+                        Ok(plan) => (&plan.nodes, &plan.regions),
+                        Err(_) => (&run.stopped.nodes, &run.stopped.regions),
+                    };
+                    let held = self.held_path(&req, nodes, regions).await?;
+                    // What was worked out beforehand did nothing that could be held.
+                    run.runs.truncate(run.worked_out);
+                    run.runs.extend(held.runs);
+                    run.not_run.extend(held.not_run);
+                    path.held = held.held;
+                }
+                (path.runs, path.not_run) = (run.runs, run.not_run);
+                (Some(path), run.unproven)
+            }
+            None => (None, Vec::new()),
+        };
+        Ok(CheckReport {
+            problems: Diagnostics(all.into_iter().map(|(d, _)| d).collect()),
+            path,
+            unproven,
+        })
+    }
+
+    /// What a run that holds something does not do of these nodes, and what then does not run either.
+    async fn held_path(
+        &self,
+        req: &CheckRequest,
+        nodes: &[PlanNode],
+        regions: &[Region],
+    ) -> Result<RunPath> {
+        let source = self.source_graph(&req.source)?;
+        let input = self.compile_input(source, &RunRequestParts::plain(&req.targets))?;
+        let holding = self.holding(&input, req.hold).await?;
+        Ok(graft_engine::holding::path_of(nodes, regions, &holding))
+    }
+
+    /// What this PC still lacks for a run although the workflow is right: Python parts that are not set up, and room for
+    /// the results. Neither refuses a run.
+    fn not_ready(&self, environments: &BTreeSet<String>) -> Vec<Diagnostic> {
+        let envs = &self.runtime.workers.envs;
+        let mut out = Vec::new();
+        for env in environments {
+            let Some(info) = envs.info(&EnvId(env.clone())) else {
+                continue;
+            };
+            if !matches!(info.state, EnvState::Ready | EnvState::Syncing) {
+                let group = &info.group;
+                out.push(root_diagnostic(
+                    Severity::Warning,
+                    "python.not_ready",
+                    format!(
+                        "the Python part {group:?} is not set up: the first run sets it up, which may ask the user and download packages"
+                    ),
+                ));
+            }
+        }
+        if self.runtime.room() == Some(0) {
+            out.push(root_diagnostic(
+                Severity::Warning,
+                "disk.full",
+                "the disk of the outputs has no room left: the queue pauses until there is some"
+                    .into(),
+            ));
+        }
+        out
+    }
+}
+
+/// An error of the document at a place that a run of some targets does not reach is none of that run.
+fn outside(d: &mut Diagnostic, graph: &GraphDoc, run: &Examined, compiled: &[Diagnostic]) {
+    let reached = match &d.node {
+        Some(node) => {
+            let told = |c: &Diagnostic| c.scope == d.scope && c.node == d.node;
+            run.takes(&d.scope, node) || compiled.iter().any(told)
+        }
+        // The interface, or a subgraph as a whole.
+        None => {
+            d.scope.is_root()
+                || (graph.scope_nodes(&d.scope).into_iter())
+                    .flat_map(|nodes| nodes.keys())
+                    .any(|n| run.takes(&d.scope, n))
+        }
+    };
+    if !reached {
+        d.not_now("these targets do not need it");
+    }
+}
+
+/// Whether the document check and the compile found the same problem: same code and place. The compile
+/// reports a node inlined from a plugin's subgraph node (`FaceDetailer`) on the calling node without
+/// a port, its message naming the inner node: it repeats the document check's line for that port.
+fn same_problem(a: &Diagnostic, b: &Diagnostic) -> bool {
+    if (&a.code, &a.scope, &a.node) != (&b.code, &b.scope, &b.node) {
+        return false;
+    }
+    match (&a.port, &b.port) {
+        (Some(p), Some(q)) => p == q,
+        (None, Some(_)) => a.message.contains(&b.message),
+        (Some(_), None) => b.message.contains(&a.message),
+        (None, None) => a.message.contains(&b.message) || b.message.contains(&a.message),
     }
 }
 

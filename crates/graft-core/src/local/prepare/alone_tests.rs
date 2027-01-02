@@ -167,11 +167,7 @@ async fn a_link_goes_on_after_a_restart_and_the_finished_stay_in_the_list() {
         .start_download(ask("net.safetensors"))
         .expect("it begins");
     half(&engine, &p.id).await;
-    let closing = engine.clone();
-    let closed = tokio::spawn(async move { closing.shutdown().await });
-    home.files.release();
-    closed.await.expect("closed");
-    drop(engine);
+    close_halfway(engine, &home.files).await;
 
     let engine = home.engine().await;
     let titles: Vec<String> = (engine.preparations().into_iter())

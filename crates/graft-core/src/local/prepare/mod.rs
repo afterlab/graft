@@ -2,6 +2,7 @@
 //! downloads it, and [`finish`] fills the inputs in. The window, the assistant and MCP all come through here.
 
 mod alone;
+mod bring;
 mod cards;
 mod finish;
 mod job;
@@ -15,6 +16,7 @@ use crate::{
     sources::NetworkSettings,
     util::{lock, other, short_id},
 };
+pub(super) use bring::ImportPlan;
 use graft_graph::{Origin, Scope};
 use graft_registry::Room;
 use graft_types::{ModelKind, ModelRef, NodeId, PortName};
@@ -65,6 +67,9 @@ pub(crate) struct Preparing {
     room: tokio::sync::OnceCell<()>,
     /// Whose turn it is in each line of downloads that come one after the other.
     lines: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// A test holds the copies at their next piece.
+    #[cfg(test)]
+    pub(super) hold_imports: std::sync::atomic::AtomicBool,
 }
 
 impl LocalEngine {

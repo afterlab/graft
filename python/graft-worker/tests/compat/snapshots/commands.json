@@ -291,6 +291,11 @@
       "--json": {"value": false}
     }
   },
+  "graft storage details-files": {
+    "args": {
+      "<SET>": {"place": 1, "value": true, "choices": ["on", "off"]}
+    }
+  },
   "graft storage clear": {
     "args": {
       "<WHAT>": {"place": 1, "value": true, "required": true, "choices": ["previews", "cache"]},

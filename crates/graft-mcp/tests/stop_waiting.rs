@@ -72,7 +72,7 @@ fn graph() -> GraphDoc {
 
 fn request(origin: Origin) -> RunRequest {
     RunRequest {
-        source: GraphSource::Graph { graph: graph() },
+        source: GraphSource::graph(graph()),
         inputs: Default::default(),
         set: Vec::new(),
         targets: RunTargets::AllOutputs,
@@ -80,6 +80,8 @@ fn request(origin: Origin) -> RunRequest {
         priority: 0,
         approvals: Vec::new(),
         cache: Default::default(),
+        hold: Default::default(),
+        values: Default::default(),
         origin,
     }
 }

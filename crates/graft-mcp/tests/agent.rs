@@ -1,119 +1,10 @@
 //! The MCP server as an agent meets it: JSON-RPC against an engine with the shipped node catalog, and
 //! nothing but the tool list to go by.
 
-use graft_core::{Config, LocalEngine};
-use graft_mcp::GraftMcp;
-use rmcp::ServiceExt;
+mod common;
+
+use common::Agent;
 use serde_json::{Map, Value, json};
-use std::path::PathBuf;
-use tokio::io::{
-    AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
-};
-
-struct Agent {
-    read: Lines<BufReader<ReadHalf<DuplexStream>>>,
-    write: WriteHalf<DuplexStream>,
-    id: u64,
-    dir: PathBuf,
-}
-
-impl Drop for Agent {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-impl Agent {
-    async fn connect(name: &str) -> Self {
-        Self::connect_with(name, || {}).await
-    }
-
-    /// `prepare` runs once the agent's folder is there and empty, before the engine starts in it.
-    async fn connect_with(name: &str, prepare: impl FnOnce()) -> Self {
-        Self::connect_set(name, prepare, |_| {}).await
-    }
-
-    /// `set` changes the engine's settings before it starts.
-    async fn connect_set(
-        name: &str,
-        prepare: impl FnOnce(),
-        set: impl FnOnce(&mut Config),
-    ) -> Self {
-        let dir = std::env::temp_dir().join(format!("graft-agent-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        prepare();
-        let mut config = Config {
-            data_dir: dir.join("data"),
-            outputs_dir: dir.join("outputs"),
-            ..Config::defaults()
-        };
-        set(&mut config);
-        let engine = LocalEngine::start(config, true).unwrap();
-        let (ours, theirs) = tokio::io::duplex(1 << 20);
-        tokio::spawn(async move {
-            let server = GraftMcp::new(engine, false).serve(theirs).await.unwrap();
-            let _ = server.waiting().await;
-        });
-        let (read, write) = tokio::io::split(ours);
-        let mut agent = Self {
-            read: BufReader::new(read).lines(),
-            write,
-            id: 0,
-            dir,
-        };
-        let hello = json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "agent", "version": "1"}});
-        agent.ask("initialize", hello).await;
-        agent
-            .send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-            .await;
-        agent
-    }
-
-    async fn send(&mut self, message: Value) {
-        let line = format!("{message}\n");
-        self.write.write_all(line.as_bytes()).await.unwrap();
-    }
-
-    async fn ask(&mut self, method: &str, params: Value) -> Value {
-        self.id += 1;
-        let id = self.id;
-        self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
-            .await;
-        loop {
-            let line = self.read.next_line().await.unwrap().expect("an answer");
-            let mut v: Value = serde_json::from_str(&line).unwrap();
-            if v["id"] == json!(id) {
-                assert!(v.get("error").is_none(), "{method}: {v}");
-                return v["result"].take();
-            }
-        }
-    }
-
-    async fn tools(&mut self) -> Vec<Value> {
-        let list = self.ask("tools/list", json!({})).await;
-        list["tools"].as_array().unwrap().clone()
-    }
-
-    /// A tool's answer: whether it is an error, and its text blocks as JSON (or as text).
-    async fn call(&mut self, tool: &str, args: Value) -> (bool, Vec<Value>) {
-        let r = self
-            .ask("tools/call", json!({"name": tool, "arguments": args}))
-            .await;
-        let blocks = r["content"].as_array().unwrap().iter();
-        let texts = blocks.filter_map(|b| b["text"].as_str());
-        let values = texts
-            .map(|t| serde_json::from_str(t).unwrap_or_else(|_| json!(t)))
-            .collect();
-        (r["isError"] == json!(true), values)
-    }
-
-    async fn ok(&mut self, tool: &str, args: Value) -> Value {
-        let (error, mut blocks) = self.call(tool, args).await;
-        assert!(!error, "{tool}: {blocks:?}");
-        blocks.swap_remove(0)
-    }
-}
 
 /// Every path at which an object has the key `ty`.
 fn ty_keys(v: &Value, at: &str, out: &mut Vec<String>) {
@@ -164,6 +55,204 @@ fn undeclared(answer: &Value, schema: &Value, defs: &Value, at: &str, out: &mut 
         }
         _ => {}
     }
+}
+
+/// The structured part of an answer is the text, and fits what the list says of it. Words, refusals and answers with
+/// pictures have none.
+fn the_same_twice(
+    tools: &[Value],
+    tool: &str,
+    error: bool,
+    blocks: &[Value],
+    structured: Option<Value>,
+) {
+    let listed = tools.iter().find(|t| t["name"] == *tool).unwrap();
+    let schema = &listed["outputSchema"];
+    let words = matches!(tool, "list_assets" | "edit_asset" | "view_workflow");
+    if error || words {
+        assert!(structured.is_none(), "{tool}: {structured:?}");
+        assert!(
+            error || schema.is_null(),
+            "{tool} promises a structured answer"
+        );
+        return;
+    }
+    let structured = structured.unwrap_or_else(|| panic!("{tool} has no structured answer"));
+    match &blocks[0] {
+        list @ Value::Array(_) => {
+            let name = if tool == "list_models" {
+                "models"
+            } else {
+                "items"
+            };
+            assert_eq!(structured, json!({ name: list }), "{tool}");
+        }
+        one => assert_eq!(structured, *one, "{tool}"),
+    }
+    if schema.is_null() {
+        return;
+    }
+    for k in schema["required"].as_array().unwrap() {
+        assert!(
+            structured.get(k.as_str().unwrap()).is_some(),
+            "{tool} has no {k}"
+        );
+    }
+    for (k, of) in schema["properties"].as_object().unwrap() {
+        let Some(v) = structured.get(k) else { continue };
+        let fits = match of["type"].as_str() {
+            Some("object") => v.is_object(),
+            Some("array") => v.as_array().is_some_and(|a| {
+                let item = of["items"]["type"].as_str();
+                a.iter().all(|i| {
+                    if item == Some("string") {
+                        i.is_string()
+                    } else {
+                        i.is_object()
+                    }
+                })
+            }),
+            Some("string") => v.is_string(),
+            Some("integer") => v.is_u64(),
+            Some("boolean") => v.is_boolean(),
+            _ => true,
+        };
+        assert!(fits, "{tool} {k}: {v} is no {of}");
+    }
+}
+
+/// A client of an MCP version before structured answers is sent none, and no schema of one; the texts are the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_of_before_gets_only_text() {
+    let mut old = Agent::connect_as("before", "2025-03-26", || {}, |_| {}).await;
+    let mut new = Agent::connect("after").await;
+    assert!(
+        old.tools()
+            .await
+            .iter()
+            .all(|t| t.get("outputSchema").is_none())
+    );
+    let listed = new.tools().await;
+    let with = listed.iter().filter(|t| t.get("outputSchema").is_some());
+    let with: Vec<&str> = with.map(|t| t["name"].as_str().unwrap()).collect();
+    let short = [
+        "get_graph",
+        "edit_graph",
+        "validate_graph",
+        "run",
+        "job_status",
+        "list_models",
+        "import_model",
+    ];
+    assert_eq!(with, short);
+    for (tool, args) in [
+        ("search_nodes", json!({"query": "sampler"})),
+        ("list_models", json!({})),
+        ("list_plugins", json!({})),
+    ] {
+        let before = old.ok(tool, args.clone()).await;
+        assert!(old.structured.is_none(), "{tool}");
+        assert_eq!(before, new.ok(tool, args).await, "{tool}");
+        assert!(new.structured.is_some(), "{tool}");
+    }
+}
+
+/// What a later argument asks for is never left out without a word.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_questions_at_once_are_refused() {
+    let mut agent = Agent::connect("at-once").await;
+    agent.ok("open_graph", json!({"new_title": "one"})).await;
+    for args in [
+        json!({"since": 0, "edit": "e_1"}),
+        json!({"since": 0, "nodes": ["a"]}),
+        json!({"edit": "e_1", "include_layout": true}),
+        json!({"since": 0, "as": "lines"}),
+        json!({"against": "saved", "edit": "e_1"}),
+        json!({"against": "saved", "nodes": ["a"]}),
+    ] {
+        let (error, said) = agent.call("get_graph", args).await;
+        assert!(
+            error && said[0].as_str().unwrap().contains("give one of them"),
+            "{said:?}"
+        );
+    }
+    for (tool, args) in [
+        ("get_graph", json!({"finds": "models"})),
+        ("validate_graph", json!({"levels": "all"})),
+        ("run", json!({"hold": ["everything"]})),
+        ("job_status", json!({"job_id": "a", "short": true})),
+        (
+            "job_status",
+            json!({"job_id": "a", "log": 20, "brief": true}),
+        ),
+        ("get_graph", json!({"text": "a:b", "nodes": ["a"]})),
+        ("get_graph", json!({"text": "a:b", "since": 0})),
+        ("get_graph", json!({"offset": 6000})),
+        ("open_graph", json!({"new_title": "a", "copy": "b"})),
+        ("run", json!({"seed": "each"})),
+        ("run", json!({"sets": [["a:b", 1]]})),
+        ("queue", json!({"jobs": ["j1"]})),
+        ("queue", json!({"action": "resume", "state": "failed"})),
+        ("queue", json!({"action": "cancel", "limit": 3})),
+        ("queue", json!({"action": "cancel", "jobs": ["batch:"]})),
+        ("view_result", json!({"of": []})),
+        ("memory", json!({"free": "all"})),
+    ] {
+        let (error, said) = agent.call(tool, args).await;
+        assert!(
+            error && said[0].as_str().unwrap().starts_with("invalid arguments"),
+            "{said:?}"
+        );
+    }
+}
+
+/// Several runs of one call have one name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_that_queues_several_runs_names_them_as_one() {
+    let mut agent = Agent::connect("batch-name").await;
+    agent.ok("open_graph", json!({"new_title": "words"})).await;
+    let ops = json!([
+        {"op": "add_node", "id": "words", "type": "graft.std@1.0/String", "inputs": {"value": {"value": "hello"}}},
+        {"op": "add_node", "id": "show", "type": "graft.std@1.0/PreviewText", "inputs": {"text": {"from": "words:value"}}}
+    ]);
+    agent.ok("edit_graph", json!({"ops": ops})).await;
+    let one = agent.ok("run", json!({"wait": true})).await;
+    assert!(one.get("batch").is_none(), "{one}");
+    for wait in [false, true] {
+        let three = agent.ok("run", json!({"count": 3, "wait": wait})).await;
+        let first = three["job_ids"][0].as_str().unwrap();
+        assert_eq!(three["batch"], format!("batch:{first}"));
+    }
+}
+
+/// The long lists can be asked for a part.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_long_lists_take_a_question_and_a_limit() {
+    let mut agent = Agent::connect("lists").await;
+    let list = async |agent: &mut Agent, tool, args| -> Vec<Value> {
+        agent.ok(tool, args).await.as_array().unwrap().clone()
+    };
+    let all = list(&mut agent, "list_declared_models", json!({})).await;
+    assert!(all.len() > 100);
+    let kind = all[0]["kind"].clone();
+    let some = list(&mut agent, "list_declared_models", json!({"kind": kind})).await;
+    let fit = all.iter().filter(|m| m["kind"] == kind).count();
+    assert!(some.iter().all(|m| m["kind"] == kind) && some.len() == fit);
+    let words = json!({"query": "QWEN image", "missing": true, "limit": 2});
+    let some = list(&mut agent, "list_declared_models", words).await;
+    assert_eq!(some.len(), 2);
+    assert!(
+        some.iter()
+            .all(|m| m.to_string().to_lowercase().contains("qwen") && m["installed"] == false)
+    );
+    let none = json!({"arch": "no-such-family"});
+    assert!(
+        list(&mut agent, "list_declared_models", none)
+            .await
+            .is_empty()
+    );
+    let cards = list(&mut agent, "list_model_cards", json!({"limit": 3})).await;
+    assert!(cards.len() == 3 && cards.iter().all(|c| c["pick"] == true));
 }
 
 fn examples(description: &str) -> Vec<Value> {
@@ -371,6 +460,11 @@ async fn the_node_type_is_called_type_everywhere() {
         ("list_assets", json!({"query": "nothing"})),
         ("edit_asset", json!({"do": "make", "name": "NoSuch"})),
         ("list_models", json!({})),
+        ("list_models", json!({"kind": "lora", "limit": 1})),
+        (
+            "import_model",
+            json!({"path": "/no/such.safetensors", "kind": "lora"}),
+        ),
         ("list_variables", json!({})),
         ("list_outputs", json!({"mark": "unmarked", "limit": 5})),
         ("mark_outputs", json!({"paths": [], "mark": "keep"})),
@@ -379,6 +473,10 @@ async fn the_node_type_is_called_type_everywhere() {
             json!({"paths": ["/no/such.png"], "mark": "reject"}),
         ),
         ("list_declared_models", json!({})),
+        (
+            "list_declared_models",
+            json!({"kind": "vae", "missing": true, "limit": 2}),
+        ),
         ("list_model_cards", json!({"section": "speech"})),
         ("view_workflow", json!({"max_side": 512})),
         ("installed_models", json!({"unused_days": 30})),
@@ -392,6 +490,9 @@ async fn the_node_type_is_called_type_everywhere() {
         ("prepare_workflow", json!({"start": true, "wait": true})),
         ("prepare_workflow", json!({"id": "no.such"})),
         ("list_downloads", json!({})),
+        ("view_result", json!({"of": ["/no/such.png"]})),
+        ("memory", json!({})),
+        ("memory", json!({"free": ["no.such"]})),
         ("prepare_workflow", json!({"skip": ["no.such"]})),
         ("set_active_document", json!({})),
     ];
@@ -412,6 +513,7 @@ async fn the_node_type_is_called_type_everywhere() {
     let mut job = None;
     for (tool, args) in calls {
         let (error, blocks) = agent.call(tool, args.clone()).await;
+        the_same_twice(&tools, tool, error, &blocks, agent.structured.take());
         let expect_error = args.to_string().contains("o/such")
             || args.to_string().contains("NoSuch")
             || args.to_string().contains("nothing")
@@ -439,6 +541,7 @@ async fn the_node_type_is_called_type_everywhere() {
     let job = job.unwrap();
     for tool in ["job_status", "get_outputs", "cancel_job"] {
         let (error, blocks) = agent.call(tool, json!({"job_id": job})).await;
+        the_same_twice(&tools, tool, error, &blocks, agent.structured.take());
         declared(tool, error, &blocks);
         for b in &blocks {
             ty_keys(b, tool, &mut found);
@@ -448,6 +551,19 @@ async fn the_node_type_is_called_type_everywhere() {
         }
         called.push(tool.to_owned());
     }
+    let brief = json!({"job_id": job, "brief": true});
+    let brief = agent.ok("job_status", brief).await;
+    let twice = agent.structured.take();
+    the_same_twice(
+        &tools,
+        "job_status",
+        false,
+        std::slice::from_ref(&brief),
+        twice,
+    );
+    declared("job_status brief", false, std::slice::from_ref(&brief));
+    assert_eq!(brief["status"], "succeeded");
+    assert!(brief.get("nodes").is_none() && brief["outputs"][0]["path"].is_string());
     let (error, blocks) = agent.call("queue", json!({})).await;
     declared("queue", error, &blocks);
     assert_eq!(blocks[0], json!({"running": 0, "waiting": 0}));
@@ -465,7 +581,8 @@ async fn the_node_type_is_called_type_everywhere() {
     assert!(missed.is_empty(), "not called: {missed:?}");
     assert!(found.is_empty(), "{found:#?}");
     assert!(wrong.is_empty(), "{wrong:#?}");
-    let of_tools = schemas.keys().filter(|k| **k != "error");
+    // A form that an argument asks for has a line of its own.
+    let of_tools = (schemas.keys()).filter(|k| **k != "error" && !k.contains(' '));
     assert!(of_tools.clone().all(|k| called.iter().any(|c| c == k)));
     assert_eq!(of_tools.count(), tools.len());
 }
@@ -600,7 +717,7 @@ async fn the_tool_list_stays_short() {
         tools.len(),
         size(edit)
     );
-    assert!(total < 45_000, "{total} bytes");
+    assert!(total < 37_500, "{total} bytes");
     // What is left out of the schema is left out whole: every definition it names is there.
     let text = edit["inputSchema"].to_string();
     for name in text

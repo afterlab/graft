@@ -18,7 +18,7 @@ import graft.folders
 from graft.memory import is_out_of_memory
 
 from graft_worker import _protocol as p
-from graft_worker import errors, preview, values
+from graft_worker import errors, guard, preview, values
 from graft_worker.context import TaskContext
 from graft_worker.models import ModelManager
 from graft_worker.models.learned import call_size
@@ -164,12 +164,14 @@ class Executor:
             kwargs = self._inputs(node, msg)
             preview.configure(self._preview_method(msg))
             ctx = self._context(msg, cancel)
-            with self._models.reporting(ctx.loading):
-                outputs = self._guarded(ctx, node.node_type, call_size(node.node_type, node.spec["inputs"], kwargs), lambda: node.fn(ctx, **kwargs))
             first = self._store.next_id()
             try:
-                described = self._encode(node, msg, kwargs, outputs, ctx.log)
-                self._view_previews(node, ctx, outputs, described)
+                with guard.held(msg.hold, self._dirs):
+                    with self._models.reporting(ctx.loading):
+                        outputs = self._guarded(ctx, node.node_type, call_size(node.node_type, node.spec["inputs"], kwargs), lambda: node.fn(ctx, **kwargs))
+                    first = self._store.next_id()
+                    described = self._encode(node, msg, kwargs, outputs, ctx.log)
+                    self._view_previews(node, ctx, outputs, described)
                 self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started, described)))
             except BaseException:
                 self._store.release(range(first, self._store.next_id()))  # the host never hears of these

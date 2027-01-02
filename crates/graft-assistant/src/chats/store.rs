@@ -1,7 +1,7 @@
 //! One file per chat in `<data>/assistant/chats`: a line with the head, then a line for each entry. The list reads the
 //! first lines only. A file that cannot be read is left where it is and not listed.
 
-use super::{Chat, End, Entry, ToolState};
+use super::{Chat, Draft, End, Entry, Part, ToolState, Waiting};
 use graft_core::types::fs_util;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -11,6 +11,8 @@ use std::{
 
 /// Raised when an older Graft could not read the file.
 const VERSION: u32 = 1;
+/// A chat with a message into a running turn: Graft 0.1.5 and older cannot read it.
+const STEERED: u32 = 2;
 const EXTENSION: &str = "jsonl";
 /// Characters of the first message that name a chat.
 const TITLE: usize = 60;
@@ -62,6 +64,7 @@ impl Chats {
                 updated: now,
             },
             entries: Vec::new(),
+            waiting: Vec::new(),
         }
     }
 
@@ -86,11 +89,19 @@ impl Chats {
         let path = self.path(id)?;
         let text = std::fs::read_to_string(&path)?;
         let mut lines = text.lines().filter(|l| !l.trim().is_empty());
-        let head = parse_head(lines.next().unwrap_or_default())?;
+        let first = lines.next().unwrap_or_default();
+        let head = parse_head(first)?;
+        let Waits { waiting } = serde_json::from_str(first)?;
         let entries = lines.map(serde_json::from_str);
         let mut entries: Vec<Entry> = entries.collect::<Result<_, _>>()?;
-        entries.iter_mut().for_each(close);
-        Ok(Chat { head, entries })
+        let unread: Vec<Draft> = entries.iter_mut().flat_map(close).collect();
+        let mut chat = Chat {
+            head,
+            entries,
+            waiting,
+        };
+        chat.hold_unread(unread);
+        Ok(chat)
     }
 
     /// Writes the chat whole, or not at all. One without a word in it is not written.
@@ -123,7 +134,7 @@ impl Chats {
         let views = self.dir.with_file_name("views");
         let parts = chat.iter().flat_map(Chat::turns).flat_map(|t| &t.parts);
         let pictures = parts.filter_map(|p| match p {
-            super::Part::Tool(u) if u.name == "view_workflow" => Some(&u.pictures),
+            Part::Tool(u) if u.name == "view_workflow" => Some(&u.pictures),
             _ => None,
         });
         for picture in pictures.flatten().filter(|p| p.parent() == Some(&views)) {
@@ -133,7 +144,17 @@ impl Chats {
     }
 
     fn write(&self, chat: &Chat) -> io::Result<()> {
-        let mut text = serde_json::to_string(&chat.head)?;
+        let steered = chat.turns().any(|t| t.said().next().is_some());
+        let head = Head {
+            version: if steered { STEERED } else { VERSION },
+            ..chat.head.clone()
+        };
+        // With the head, so that an older Graft leaves them out and reads the rest.
+        let mut first = serde_json::to_value(&head)?;
+        if !chat.waiting.is_empty() {
+            first["waiting"] = serde_json::to_value(&chat.waiting)?;
+        }
+        let mut text = first.to_string();
         for entry in &chat.entries {
             text.push('\n');
             text.push_str(&serde_json::to_string(entry)?);
@@ -148,6 +169,13 @@ impl Chats {
         let id = uuid::Uuid::parse_str(id).map_err(|e| invalid(e.to_string()))?;
         Ok(self.dir.join(format!("{id}.{EXTENSION}")))
     }
+}
+
+/// What the first line holds beside the head.
+#[derive(Deserialize)]
+struct Waits {
+    #[serde(default)]
+    waiting: Vec<Waiting>,
 }
 
 fn invalid(why: impl Into<String>) -> io::Error {
@@ -166,25 +194,28 @@ fn head(path: &Path) -> io::Result<Head> {
 fn parse_head(line: &str) -> io::Result<Head> {
     let head: Head = serde_json::from_str(line)?;
     match head.version {
-        VERSION => Ok(head),
+        VERSION | STEERED => Ok(head),
         v => Err(invalid(format!("written by a newer Graft (form {v})"))),
     }
 }
 
-/// A turn that was going on when the app ended is over.
-fn close(entry: &mut Entry) {
-    let Entry::Turn(turn) = entry else { return };
+/// A turn that was going on when the app ended is over. Gives what it had not read.
+fn close(entry: &mut Entry) -> Vec<Draft> {
+    let Entry::Turn(turn) = entry else {
+        return Vec::new();
+    };
     if turn.end.is_some() {
-        return;
+        return Vec::new();
     }
     turn.end = Some(End::Stopped);
     for part in &mut turn.parts {
-        if let super::Part::Tool(t) = part
+        if let Part::Tool(t) = part
             && matches!(t.state, ToolState::Writing | ToolState::Running)
         {
             t.state = ToolState::Stopped;
         }
     }
+    turn.take_unread()
 }
 
 /// The first line of a message, cut at a word.

@@ -1,0 +1,56 @@
+# Caches: what every branch and tag may read. GitHub lets them read their own caches and those of main, and nothing else builds the app
+# on main (release.yml); so main builds the dependencies of the tests and of a release here when they changed, and everything else starts
+# from them (.github/actions/rust). With the caches in place this takes two minutes.
+name: Caches
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: caches-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  dependencies:
+    name: Dependencies (${{ matrix.cache }}, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, cache: dev-window, crates: -p graft-ui -p graft }
+          - { os: windows-latest, cache: dev-rest, crates: --workspace --exclude graft-ui --exclude graft }
+          - { os: ubuntu-22.04, cache: dev, crates: --workspace }
+          - { os: windows-latest, cache: release }
+          - { os: ubuntu-22.04, cache: release }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/rust
+        id: rust
+        with:
+          cache: ${{ matrix.cache }}
+
+      # The same commands as in release.yml: the same features and flags, so the same dependencies.
+      - name: Tests
+        if: matrix.crates && steps.rust.outputs.cache-hit != 'true'
+        run: cargo test --locked ${{ matrix.crates }} --tests --no-run
+
+      - name: Release
+        if: matrix.cache == 'release' && steps.rust.outputs.cache-hit != 'true'
+        env:
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static ' || '' }}--remap-path-prefix=${{ github.workspace }}=/build
+        run: cargo build --release --locked -p graft

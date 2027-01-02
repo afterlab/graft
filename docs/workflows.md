@@ -128,8 +128,37 @@ another one in Preferences > General; it is made when you first save a workflow.
 - The tree shows folders and workflows, no other files, and follows what other programs change. Links to folders are not
   followed. The search looks into closed folders too.
 
-The **Templates** tab (Ctrl+8) has the workflows that come with Graft. Opening one makes a new workflow, so the original stays
-as it is.
+The **Templates** tab (Ctrl+8) has your own templates and the workflows that come with Graft. Opening one makes a new workflow,
+so the original stays as it is.
+
+### Your own templates
+
+To start new work from one of your workflows, make it a template: right-click its tab, or the workflow in the Workflows tab, and
+choose **Save as Template…**. It is in the File menu and under Ctrl+K too.
+
+<p align="center">
+  <img src="images/save-as-template.jpg" alt="Save as Template over the window: fields for the name and the description, the newest picture of the workflow with Choose File… and No Picture, and the templates already saved under Yours at the left">
+</p>
+
+- Give it a name, a description if you like, and a picture: the newest one the workflow made, another file, or none.
+- It takes what is on the canvas, unsaved changes too, with values, notes, frames, subgraphs and assets. The workflow you have
+  open stays as it is: its file, its name and its unsaved changes. Results of runs and the undo history are not part of a template.
+- Files the workflow names by a relative path are named in full in the template, so they are found wherever you save the new
+  workflow. They are not copied: a file you delete or move is missing in the template too.
+- When you have a template of that name, Graft asks before it replaces it. The old one goes to the trash.
+
+Your templates are the first group, **Yours**, in the Templates tab and on the Start page, the newest first. The search finds them
+by name, description and model, and the Assistant and connected agents find them too.
+
+- **Open** (or a double click) makes a new workflow with the template's name. Save asks where to put it, and never writes into the
+  template.
+- **Edit Template** opens the template itself. Its tab has a star and says "template"; Save changes the template.
+- **Rename and Description…** (F2), **Change Picture…**, **Show in Folder** and **Move to Trash** (Del) are in the same right-click
+  menu.
+
+A template is a plain `.graft` file in the `templates` folder of Graft's data, with its picture beside it under the same name.
+Show in Folder opens that folder. A workflow file you put there is a template too, and one Graft cannot read is listed with the
+reason. Updates of Graft leave the folder alone.
 
 ## Workflow tabs
 
@@ -217,7 +246,7 @@ of its batch and with its seeds; press it again for the stop before that.
   their own values. It says once what is wrong, and the runs that wait keep their places. **Repair** puts Graft's own files back and
   tries Python again, **Resume** goes on with the next run, and **Show Details** opens the run that failed. A run that fails for a reason of its own, such as
   a bad value or one broken picture, does not stop the others.
-- **Stop, then All left** keeps the runs that have not ended, the one it stopped too. The widget says "Stopped at 137" with **Resume 256**: they go
+- **Stop, then Stop All** keeps the runs that have not ended, the one it stopped too. The widget says "Stopped at 137" with **Resume 256**: they go
   on in the same count, with the same settings and seeds, whatever you changed in the workflow since. The cross lets them go, with an
   Undo for a few seconds.
 - **After Graft was closed, or ended by a crash or a power cut,** the runs you started that had not ended are there again at the
@@ -249,6 +278,9 @@ click on a node shows it on the canvas. For a batch, the numbers switch between 
 Next Failed go through the failed ones, and Run N Failed Again queues them as a new batch, each with the workflow, inputs and
 seeds it had. Run Again does so for one failed run. Both also work after a restart, for runs of 0.1.5 and later. Open Workflow
 opens the workflow as it ran in a new tab.
+
+An agent and the Assistant see the same queue and can run a workflow with other values without changing it; each such run shows its values here and keeps them
+with its results ([MCP](mcp.md#runs), [The Assistant](assistant.md#runs)).
 
 When a queue of several runs has ended, one notification says how many finished and how many failed. The status bar keeps the
 same summary until you open it; a click shows the first failed run.
@@ -321,6 +353,32 @@ graft validate ~/restored.graft
 ```
 
 `graft run` and `graft validate` also take the PNG itself.
+
+Who gets such a PNG gets the workflow and its settings with it. To give away a picture without them, use Copy in Outputs, which copies
+the picture alone.
+
+## What made an output
+
+Graft remembers the workflow, prompt, seeds and models of every output, whatever its kind: Outputs shows them, compares two outputs by
+them and opens the workflow again. It keeps them in its own data folder (`output-records`), so your outputs folder holds only
+outputs. A run takes a few kB there. The details follow an output that you move or copy in Graft, or rename, move or copy in your file
+manager, and come back with it from the trash. When another program changes the file, they are no longer shown. They go 30 days after
+the file is gone; those of files on a disk that is not connected stay.
+
+To have them beside each output as well, turn on **Save a details file beside each output** in Preferences > General. Each saved
+file then gets a `<file>.graft-manifest.json`. That is useful to share a clip, sound or 3D model together with its workflow, and for other
+programs that read it. It holds from the next run on. The same in the config file, or with `graft storage details-files on`:
+
+```toml
+[outputs]
+details_file = true   # off unless you turn it on
+```
+
+Like the record and the PNG, a details file names models by name and hash, never by where they are on your disk.
+
+Graft up to 0.1.5 wrote these files always. They keep working where they are. **Tidy Up…** in Preferences > General says how many there are and how
+large they are, takes each one into Graft's own records, checks that it reads back the same, and moves the file to the trash. It
+leaves files that are not Graft's, and those whose output is gone or was changed.
 
 ## Sharing a workflow
 
@@ -525,5 +583,5 @@ Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-
 background is already transparent.
 
 <p align="center">
-  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas: a photo of a leather boot, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
+  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas, its nodes moved closer together and the ones that load models folded: a photo of an old lorry, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
 </p>

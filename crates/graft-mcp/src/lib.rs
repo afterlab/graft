@@ -8,14 +8,22 @@
 //! - [`assets`]: the user's library, and what of it a caller may see; [`names`]: what "@name" in a workflow became;
 //!   [`shown`]: results that are an asset as it is.
 //! - [`tidy`], [`picture`]: how a workflow is arranged, and a picture of it.
+//! - [`edit_ops`]: the ops of `edit_graph`, in full, as a client gets them, and as a refusal explains them.
+//! - [`lines`]: a workflow in short lines.
+//! - [`look`]: results as a picture. [`runs`]: the queue. [`texts`]: long texts in pages. [`workflows`]: copies, files and
+//!   comparing. [`memory`]: memory and disks.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
 mod args;
 mod arranged;
 pub mod assets;
 pub mod call;
+mod edit_ops;
 mod handler;
 pub mod jobs;
+pub mod lines;
+pub mod look;
+pub mod memory;
 pub mod models;
 pub mod names;
 pub mod outputs;
@@ -25,11 +33,14 @@ pub mod prepare;
 pub mod recipes;
 pub mod reply;
 pub mod results;
+pub mod runs;
 pub mod shown;
 pub mod statics;
+pub mod texts;
 pub mod tidy;
 pub mod tools;
 pub mod wait;
+pub mod workflows;
 
 use call::Call;
 use graft_core::EngineApi;
@@ -57,6 +68,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "cancel_job",
     "queue",
     "get_outputs",
+    "view_result",
     "list_assets",
     "edit_asset",
     "list_outputs",
@@ -73,6 +85,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "install_plugin",
     "sync_plugins",
     "list_models",
+    "import_model",
     "list_variables",
     "list_declared_models",
     "list_model_cards",
@@ -80,6 +93,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "download_models",
     "prepare_workflow",
     "list_downloads",
+    "memory",
 ];
 
 #[derive(Default)]
@@ -120,17 +134,16 @@ pub async fn call_tool(
     if let Err(refused) = assets::refill(c, &mut args).await {
         return Some(Err(refused));
     }
+    // The workflow file it is about, when it is none that is open.
+    let asked = args.as_ref().and_then(|a| a.get("path")?.as_str());
+    let asked = asked.map(std::path::PathBuf::from);
     let answer = route(c, name, args).await?;
     if !c.assets.leaves() {
         return Some(answer);
     }
     let fine = answer.is_ok();
     let (Ok(mut reply) | Err(mut reply)) = answer;
-    for block in &mut reply.content {
-        if let rmcp::model::ContentBlock::Text(t) = block {
-            t.text = assets::without_places(c.engine, c.assets, &t.text).await;
-        }
-    }
+    assets::clean(c, &mut reply, asked.as_deref()).await;
     Some(if fine { Ok(reply) } else { Err(reply) })
 }
 
@@ -156,13 +169,16 @@ async fn route(
         "run" => jobs::run(c, args).await,
         "job_status" => jobs::job_status(c, args).await,
         "cancel_job" => jobs::cancel_job(c, args).await,
-        "queue" => jobs::queue(c, args).await,
+        "queue" => runs::queue(c, args).await,
+        "view_result" => look::view_result(c, args).await,
+        "memory" => memory::memory(c, args).await,
         "get_outputs" => outputs::get_outputs(c, args).await,
         "list_assets" => assets::list_assets(c, args).await,
         "edit_asset" => assets::edit_asset(c, args).await,
         "list_outputs" => outputs::list_outputs(c, args).await,
         "mark_outputs" => outputs::mark_outputs(c, args).await,
         "list_models" => statics::list_models(c, args).await,
+        "import_model" => models::import_model(c, args).await,
         "list_variables" => statics::list_variables(c, args).await,
         "close_document" => statics::close_document(c, args).await,
         "set_active_document" => statics::set_active_document(c, args).await,

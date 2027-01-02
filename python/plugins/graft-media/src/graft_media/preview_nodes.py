@@ -57,6 +57,7 @@ def u8(t: torch.Tensor) -> np.ndarray:
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_mask(ctx: g.Context, *, mask, image, mode, color) -> dict:
     m = mask_of(mask).cpu()
@@ -94,6 +95,7 @@ def preview_mask(ctx: g.Context, *, mask, image, mode, color) -> dict:
     device="cpu",
     cache="none",
     output_node=True,
+    writes="session",
 )
 def preview_latent(ctx: g.Context, *, latent) -> dict:
     s = latent.samples

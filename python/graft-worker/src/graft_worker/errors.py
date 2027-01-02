@@ -15,12 +15,14 @@ import graft as g
 from graft.memory import is_out_of_memory
 
 from graft_worker import _protocol as p
+from graft_worker.guard import Stopped
 
 MESSAGE_LIMIT = 300
 DETAIL_LIMIT = 6000
 HINTS: dict[str, str] = {
     "out_of_memory": "Lower the resolution or batch size, or choose a memory mode that offloads models.",
     "dependency": "The node's environment lacks a package; update or repair the environment.",
+    "held": "Run without hold to let the node do this.",
     "model_load": "Check that the model file is complete and matches the loader.",
 }
 
@@ -67,6 +69,8 @@ def out_of_card_memory(exc: BaseException, first: str, device: Any = None) -> tu
 def kind_of(exc: BaseException) -> str:
     if isinstance(exc, g.Cancelled):
         return "cancelled"
+    if isinstance(exc, Stopped):
+        return "held"
     if is_out_of_memory(exc):
         return "out_of_memory"
     if isinstance(exc, g.UserError):

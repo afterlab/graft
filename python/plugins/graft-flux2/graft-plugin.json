@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.flux2",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "title": "FLUX.2 and FLUX 3",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -16,8 +16,8 @@
     "torch": {
       "indexes": [
         "cu130",
-        "cu128",
         "cu126",
+        "cu128",
         "cpu"
       ]
     }

@@ -230,8 +230,15 @@ fn what_was_made_has_a_card_and_what_goes_is_asked(cx: &mut TestAppContext) {
         w.cx.debug_bounds("question-asset").is_some()
     });
     assert!(w.has("tom"), "nothing is gone before the answer");
-    let id = w.read(|p| p.asking()).expect("asked");
-    w.act(|p, _, cx| p.answer(&id, false, false, "no", cx));
+    // The keyboard is at the question: Tab goes to its first button.
+    w.keys("tab");
+    let enter = gpui_kit::Keystroke::parse("enter").expect("a key");
+    w.cx.simulate_event(gpui_kit::KeyDownEvent {
+        keystroke: enter.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    w.cx.simulate_event(gpui_kit::KeyUpEvent { keystroke: enter });
     w.ended();
     assert!(w.has("tom"));
 }

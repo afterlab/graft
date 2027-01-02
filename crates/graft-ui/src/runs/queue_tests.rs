@@ -34,7 +34,7 @@ fn open(cx: &mut TestAppContext, width: f32) -> Stage<'_> {
         let focus = panel.read(cx).focus.clone();
         window.focus(&focus, cx);
         made = Some(panel.clone());
-        Root::new(panel, window, cx)
+        Root::new(cx.new(|_| crate::dialog::Under(panel.into())), window, cx)
     });
     cx.simulate_resize(size(px(width), px(400.0)));
     let mut stage = Stage {
@@ -169,6 +169,50 @@ fn a_job_is_in_one_stage_and_the_selection_stays(cx: &mut TestAppContext) {
     assert_eq!(s.current(), "a", "there is no row below");
     s.keys("up");
     assert_eq!(s.current(), "d");
+}
+
+#[gpui_kit::test]
+fn a_held_node_says_so_and_why_also_to_a_screen_reader(cx: &mut TestAppContext) {
+    let mut s = open(cx, 1200.0);
+    s.cx.simulate_accessibility_activation();
+    s.queue("a");
+    s.start("a");
+    s.node("a", "n_make", NodeRunState::Done { ms: 40 });
+    s.send(RunEvent::NodeHeld {
+        job: job("a"),
+        held: graft_graph::HeldNode {
+            node: "n_send".into(),
+            held: graft_graph::HeldFor::Requests,
+            why: "It sends data to another computer".into(),
+        },
+    });
+    s.node("a", "n_send", NodeRunState::Skipped);
+    s.node("a", "n_show", NodeRunState::Skipped);
+    s.finish("a", None);
+    s.panel.read_with(s.cx, |p, cx| {
+        let past = p.shown(cx).expect("the run is in the history");
+        let states: Vec<&str> = past.nodes.iter().map(|n| n.state.as_str()).collect();
+        assert_eq!(states, ["done", "held", "not run"]);
+        assert_eq!(past.status, "succeeded");
+        assert!(!past.computed, "its time is no estimate for a whole run");
+        let parts = [crate::runs::Part::One(job("a"))];
+        let runs = p.bridge.read(cx).board().together(&parts);
+        assert!(
+            runs.worked == 1 && runs.computed == 1,
+            "the Run widget does not say that nothing is new"
+        );
+        // The history file keeps it.
+        let kept = serde_json::to_string(&past).unwrap();
+        let back: crate::queue::Past = serde_json::from_str(&kept).unwrap();
+        assert_eq!(back.nodes[1].held, past.nodes[1].held);
+    });
+    s.draw();
+    let tree = s.cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree = tree.expect("a tree");
+    assert!(
+        tree.contains("n_send: held. It sends data to another computer"),
+        "{tree}"
+    );
 }
 
 #[gpui_kit::test]
@@ -445,10 +489,14 @@ fn clear_asks_before_it_removes_the_history(cx: &mut TestAppContext) {
     let kept = |s: &mut Stage| s.panel.read_with(s.cx, |p, _| p.history.items().len());
     press(&mut s, "Clear");
     assert_eq!(kept(&mut s), 2, "the question changes nothing");
-    press(&mut s, "history-keep");
+    let (title, _) =
+        s.cx.update(|window, cx| crate::dialog::asked(window, cx))
+            .unwrap();
+    assert_eq!(title, "Remove 2 runs from the history?");
+    press(&mut s, "ask-cancel");
     assert_eq!(kept(&mut s), 2);
     press(&mut s, "Clear");
-    press(&mut s, "history-remove");
+    press(&mut s, "ask-main");
     assert_eq!(kept(&mut s), 0);
 }
 
@@ -506,7 +554,10 @@ fn a_batch_of_hundreds_keeps_the_error_on_screen(cx: &mut TestAppContext) {
 fn the_buttons_of_the_queue_work_with_the_keyboard(cx: &mut TestAppContext) {
     let mut s = open(cx, 1200.0);
     batch(&mut s, 2, &[JobStatus::Succeeded, JobStatus::Failed]);
-    let asks = |s: &mut Stage| s.panel.read_with(s.cx, |p, _| p.clearing);
+    let asks = |s: &mut Stage| {
+        let asked = s.cx.update(|window, cx| crate::dialog::asked(window, cx));
+        asked.is_some_and(|(title, _)| title == "Remove 2 runs from the history?")
+    };
     for _ in 0..12 {
         s.keys("tab enter");
         // A button is pressed when the key goes up.

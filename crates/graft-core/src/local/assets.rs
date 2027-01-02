@@ -14,7 +14,7 @@ use graft_types::{
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -29,8 +29,8 @@ pub(crate) struct AssetsPart {
 impl AssetsPart {
     pub fn new(config: &Config, models: Arc<ModelRegistry>) -> Self {
         let cache = config.data_dir.join("cache");
-        let (ffmpeg, ffprobe) =
-            media_tools(&config.media.with_managed(&config.data_dir.join("bin")));
+        let (ffmpeg, ffprobe) = media_tools(&own_media(config));
+        *lock(&FFMPEG) = Some(ffmpeg.clone());
         let library = Library::new(Options {
             ffmpeg,
             ffprobe,
@@ -87,6 +87,24 @@ fn installed_lora(models: &ModelRegistry, name: &str) -> Option<AssetLora> {
         source: None,
         extra: Default::default(),
     })
+}
+
+/// The ffmpeg of the engine in this process; none before one started.
+static FFMPEG: Mutex<Option<Option<PathBuf>>> = Mutex::new(None);
+
+/// The ffmpeg that media nodes use, for who reads a film in this process. `graft mcp` beside the running app has no engine
+/// of its own: it finds the program by the same settings.
+pub fn ffmpeg() -> Option<PathBuf> {
+    if let Some(known) = lock(&FFMPEG).clone() {
+        return known;
+    }
+    let config = Config::load(&std::env::current_dir().unwrap_or_default()).ok()?;
+    media_tools(&own_media(&config)).0
+}
+
+/// The settings, with what the setup downloaded.
+fn own_media(config: &Config) -> MediaSection {
+    config.media.with_managed(&config.data_dir.join("bin"))
 }
 
 /// ffmpeg and ffprobe as the workers and the viewers find them: the settings, the variables, then `PATH`.
@@ -165,6 +183,7 @@ impl LocalEngine {
     /// The library uses these programs from now on (the setup installed them, the settings changed).
     pub(super) fn set_asset_tools(library: &Library, media: &MediaSection) {
         let (ffmpeg, ffprobe) = media_tools(media);
+        *lock(&FFMPEG) = Some(ffmpeg.clone());
         library.set_tools(ffmpeg, ffprobe);
     }
 

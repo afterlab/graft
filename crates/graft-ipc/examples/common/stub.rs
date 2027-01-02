@@ -389,6 +389,8 @@ impl EngineApi for StubEngine {
                 changes: ChangeSet::default(),
                 diagnostics: vec![],
                 fitting: vec![],
+                edit: None,
+                summary: None,
             })
         })??;
         self.emit(EngineEvent::DocChanged {
@@ -442,7 +444,7 @@ impl EngineApi for StubEngine {
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
         let mut title = match &req.source {
             GraphSource::Doc { doc } => self.doc_or(doc, |d| d.graph.meta.title.clone())?,
-            GraphSource::Graph { graph } => graph.meta.title.clone(),
+            GraphSource::Graph { graph, .. } => graph.meta.title.clone(),
             GraphSource::Recipe { slug } => slug.clone(),
         };
         if !req.inputs.is_empty() {
@@ -472,6 +474,10 @@ impl EngineApi for StubEngine {
                     outputs: vec![],
                     info: Default::default(),
                     paused: None,
+                    held: vec![],
+                    not_run: vec![],
+                    values: Default::default(),
+                    elapsed_ms: None,
                 };
                 st.jobs.insert(job.clone(), snap);
                 job
@@ -527,6 +533,9 @@ impl EngineApi for StubEngine {
     }
     async fn clear_storage(&self, _: StoragePart) -> Result<StorageCleared> {
         Ok(StorageCleared::default())
+    }
+    async fn details_files(&self, set: Option<bool>) -> Result<bool> {
+        Ok(set.unwrap_or_default())
     }
     async fn queue(&self, _: QueueAction, _: Origin) -> Result<QueueStatus> {
         Ok(QueueStatus::default())
@@ -663,6 +672,77 @@ impl EngineApi for StubEngine {
     }
     async fn rename_document(&self, _doc: DocId, _name: String) -> Result<PathBuf> {
         Err(unsupported("rename_document"))
+    }
+    async fn check(&self, _req: CheckRequest) -> Result<CheckReport> {
+        Err(unsupported("check"))
+    }
+    async fn read_graph(&self, _doc: DocId, _query: graph::GraphQuery) -> Result<graph::GraphPart> {
+        Err(unsupported("read_graph"))
+    }
+    async fn describe_subgraph(&self, _doc: DocId, _id: String) -> Result<graph::SubgraphAbout> {
+        Err(unsupported("describe_subgraph"))
+    }
+    async fn changes_since(&self, _doc: DocId, _since: Revision) -> Result<graph::ChangesSince> {
+        Err(unsupported("changes_since"))
+    }
+    async fn preview_edit(
+        &self,
+        _doc: DocId,
+        _tx: Transaction,
+        _base: Option<Revision>,
+        _origin: Origin,
+    ) -> Result<Applied> {
+        Err(unsupported("preview_edit"))
+    }
+    async fn edit_changes(&self, _doc: DocId, _edit: String) -> Result<graph::EditChanges> {
+        Err(unsupported("edit_changes"))
+    }
+    async fn undo_edit(
+        &self,
+        _doc: DocId,
+        _edit: String,
+        _base: Option<Revision>,
+        _origin: Origin,
+        _turn: Option<graph::CoalesceKey>,
+        _preview: bool,
+    ) -> Result<graph::Undone> {
+        Err(unsupported("undo_edit"))
+    }
+    async fn find_models(&self, _req: ModelFind) -> Result<Vec<FoundModel>> {
+        Err(unsupported("find_models"))
+    }
+    async fn import_model(&self, _req: ImportModel) -> Result<ImportReport> {
+        Err(unsupported("import_model"))
+    }
+    async fn find_results(&self, _req: ResultFind) -> Result<Vec<FoundResult>> {
+        Err(unsupported("find_results"))
+    }
+    async fn list_runs(&self, _q: RunQuery) -> Result<RunsPage> {
+        Err(unsupported("list_runs"))
+    }
+    async fn control_runs(&self, _req: RunsControl) -> Result<RunsChanged> {
+        Err(unsupported("control_runs"))
+    }
+    async fn run_log(&self, _job: JobId, _lines: u32) -> Result<RunLog> {
+        Err(unsupported("run_log"))
+    }
+    async fn memory(&self, _req: MemoryAsk) -> Result<MemoryReport> {
+        Err(unsupported("memory"))
+    }
+    async fn open_workflow(&self, _path: PathBuf) -> Result<OpenedFile> {
+        Err(unsupported("open_workflow"))
+    }
+    async fn copy_document(&self, _doc: DocId) -> Result<DocId> {
+        Err(unsupported("copy_document"))
+    }
+    async fn compare_document(&self, _doc: DocId, _with: CompareWith) -> Result<Compared> {
+        Err(unsupported("compare_document"))
+    }
+    async fn list_workflows(&self) -> Result<Vec<SavedWorkflow>> {
+        Err(unsupported("list_workflows"))
+    }
+    async fn put_away(&self, _doc: DocId) -> Result<PutAway> {
+        Err(unsupported("put_away"))
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();

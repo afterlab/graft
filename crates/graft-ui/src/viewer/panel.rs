@@ -186,10 +186,6 @@ pub struct OutputsPanel {
     pub(super) split_at: Option<f32>,
     /// The two sides together, from the last paint.
     pub(super) split_area: Rc<Cell<Bounds<Pixels>>>,
-    /// The output Delete was asked for, until it is confirmed or cancelled.
-    pub(super) confirm_delete: Option<ItemId>,
-    /// The same question about several.
-    pub(super) confirm_many: Vec<ItemId>,
     /// What was done to the outputs, newest last: Undo takes it back.
     changes: Vec<(u64, changes::Change)>,
     change_id: u64,
@@ -304,8 +300,6 @@ impl OutputsPanel {
             split: cx.new(|_| ResizableState::default()),
             split_at: None,
             split_area: Rc::new(Cell::new(Bounds::default())),
-            confirm_delete: None,
-            confirm_many: Vec::new(),
             changes: Vec::new(),
             change_id: 0,
             working: None,
@@ -341,10 +335,11 @@ impl OutputsPanel {
         // Listing the outputs folder stats every file: it runs off the UI thread, and counts as a
         // pending load so the preset selection waits for it.
         let (dir, ui_dir, files) = (panel.outputs_dir.clone(), panel.ui_dir(cx), startup.files.clone());
+        let records = panel.records(cx);
         panel.pending_loads += 1;
         cx.spawn(async move |this, cx| {
             let scan = cx.background_executor().spawn(async move {
-                let found = item::scan_dirs(&folders(dir, ui_dir.as_deref())).into_iter().chain(files);
+                let found = item::scan_dirs(records.as_deref(), &folders(dir, ui_dir.as_deref())).into_iter().chain(files);
                 found.map(|path| item::list_item(0, path, None)).collect::<Vec<_>>()
             });
             let found = scan.await;
@@ -371,6 +366,11 @@ impl OutputsPanel {
         self._bridge.read(cx).engine().map(|e| e.config.data_dir.join("ui"))
     }
 
+    /// Graft's own records of what made each output.
+    fn records(&self, cx: &App) -> Option<std::sync::Arc<graft_engine::Records>> {
+        self._bridge.read(cx).engine().map(|e| e.records().clone())
+    }
+
     pub(super) fn item(&self, id: ItemId) -> Option<&OutputItem> {
         self.items.iter().find(|i| i.id == id)
     }
@@ -385,11 +385,18 @@ impl OutputsPanel {
         pictures.take(most).map(|i| (i.path.clone(), i.name.clone())).collect()
     }
 
-    /// Everything a run made, for its card in the chat: file, name and kind of file.
-    pub fn results_of(&self, jobs: &[String]) -> Vec<(PathBuf, String, String)> {
-        let of_run = |i: &&OutputItem| i.problem.is_none() && i.job.as_ref().is_some_and(|j| jobs.contains(j));
-        let items = self.items.iter().filter(of_run);
-        items.map(|i| (i.path.clone(), i.name.clone(), i.mime.clone())).collect()
+    /// Everything these runs made, for their card in the chat: which run, file, name and kind of file. In the order of the
+    /// runs.
+    pub fn results_of(&self, jobs: &[String]) -> Vec<(usize, PathBuf, String, String)> {
+        let places: std::collections::HashMap<&str, usize> =
+            jobs.iter().enumerate().map(|(at, j)| (j.as_str(), at)).collect();
+        let items = self.items.iter().filter(|i| i.problem.is_none()).filter_map(|i| {
+            let at = *places.get(i.job.as_deref()?)?;
+            Some((at, i.path.clone(), i.name.clone(), i.mime.clone()))
+        });
+        let mut all: Vec<_> = items.collect();
+        all.sort_by_key(|(at, ..)| *at);
+        all
     }
 
     // ---- the list ------------------------------------------------------------------------------
@@ -433,10 +440,11 @@ impl OutputsPanel {
         let id = self.next_id;
         self.next_id += 1;
         self.pending_loads += 1;
+        let records = self.records(cx);
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
                 let mut item = item::list_item(id, path, record.as_ref());
-                item.learn(item::read_details(&item.path, &item.mime));
+                item.learn(item::read_details(records.as_deref(), &item.path, &item.mime));
                 item
             });
             let loaded = loaded.await;
@@ -506,13 +514,12 @@ impl OutputsPanel {
     }
 
     /// Whether the person is doing something in the view that a new output would take away: comparing, painting, reading
-    /// the settings, zoomed or turned, playing, or asked whether to delete.
+    /// the settings, zoomed or turned, or playing.
     fn busy(&self, cx: &App) -> bool {
         self.mode != ViewMode::Single
             || self.b.is_some()
             || self.xform != Xform::default()
             || self.drag.is_some()
-            || self.asks()
             || !self.chosen.is_empty()
             || self.media.read(cx).busy(cx)
     }
@@ -588,6 +595,19 @@ impl OutputsPanel {
                 None => self.newest = Some(path),
             }
         }
+        // Only now the record of the run is written: what was read while it ran may not have had it.
+        if let RunEvent::JobFinished { job, .. } = run {
+            let mut of_run = Vec::new();
+            for i in &mut self.items {
+                if i.job.as_ref() == Some(&job.0) && matches!(i.manifest, item::ManifestState::Missing) {
+                    i.manifest = item::ManifestState::Unread;
+                    of_run.push(i.id);
+                }
+            }
+            for id in of_run.into_iter().filter(|id| self.a == Some(*id) || self.b == Some(*id)).collect::<Vec<_>>() {
+                self.ensure_details(id, cx);
+            }
+        }
         // Nothing of this job is announced again.
         if let RunEvent::JobFinished { job, .. } = run {
             self.announced.retain(|(j, _)| *j != job.0);
@@ -635,7 +655,6 @@ impl OutputsPanel {
             };
             if self.mode != view {
                 self.mode = view;
-                self.confirm_delete = None;
                 self.media_key = self.media_key.map(|(a, b, _)| (a, b, view));
                 cx.notify();
             }
@@ -708,7 +727,6 @@ impl OutputsPanel {
     /// Chooses one output, and nothing else but the one it is compared with.
     pub(super) fn select_a(&mut self, id: ItemId, cx: &mut Context<Self>) {
         self.chosen.clear();
-        self.confirm_many.clear();
         self.anchor = Some(id);
         self.show(id, cx);
     }
@@ -725,7 +743,6 @@ impl OutputsPanel {
         self.drag = None;
         self.follow = self.items.first().is_some_and(|i| i.id == id);
         self.new_output = self.new_output.filter(|new| *new != id);
-        self.confirm_delete = None;
         self.settle_mode();
         self.xform = Xform::default();
         self.trim_pixels(cx);
@@ -757,7 +774,6 @@ impl OutputsPanel {
         }
         self.b = if self.b == Some(id) { None } else { Some(id) };
         self.chosen.clear();
-        self.keep_all(cx);
         // Picking B is asking to compare.
         if self.b.is_some() && self.mode == ViewMode::Single {
             self.mode = ViewMode::Wipe;
@@ -781,7 +797,6 @@ impl OutputsPanel {
         }
         self.mode = mode;
         self.drag = None;
-        self.confirm_delete = None;
         match mode {
             ViewMode::Difference => self.recompute_diff(cx),
             ViewMode::Mask => self.start_mask(cx),
@@ -797,12 +812,10 @@ impl OutputsPanel {
         self.set_mode(modes[(at + 1) % modes.len()], cx);
     }
 
-    /// Esc: the question whether to delete goes first, then the choice of several, what the view shows besides the output,
+    /// Esc: the choice of several goes first, then what the view shows besides the output,
     /// and the full view. False when there is none of them.
     pub(super) fn escape(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.asks() {
-            self.keep_all(cx);
-        } else if !self.chosen.is_empty() {
+        if !self.chosen.is_empty() {
             self.choose_none(cx);
         } else if self.mode != ViewMode::Single || self.b.is_some() {
             self.back_to_single(cx);

@@ -4,6 +4,8 @@
 //! [`EditOp::Restore`] of what they touched. Ops fill in the ids they generate, so the transaction
 //! that comes back is the exact one redo must replay.
 
+mod change_sockets;
+mod copy;
 mod group;
 mod interface;
 mod layout;
@@ -128,7 +130,7 @@ impl<'a> Work<'a> {
     }
 }
 
-fn snapshot_scope(doc: &GraphDoc, scope: &Scope) -> ScopeSnapshot {
+pub(crate) fn snapshot_scope(doc: &GraphDoc, scope: &Scope) -> ScopeSnapshot {
     let state = doc.scope_nodes(scope).map(|nodes| ScopeContents {
         nodes: nodes.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         layout: doc.scope_layout(scope).cloned().unwrap_or_default(),
@@ -286,6 +288,35 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
             renamed_outputs,
         } => subgraph::set_interface(w, id, inputs, outputs, renamed_inputs, renamed_outputs),
         E::RemoveSubgraph { id } => subgraph::remove(w, id),
+        E::CopySubgraph {
+            scope,
+            id,
+            subgraph,
+        } => copy::copy_subgraph(w, scope, id, subgraph),
+        E::ChangeSockets {
+            id,
+            add_inputs,
+            add_outputs,
+            rename_inputs,
+            rename_outputs,
+            remove_inputs,
+            remove_outputs,
+            order_inputs,
+            order_outputs,
+        } => change_sockets::change_sockets(
+            w,
+            id,
+            change_sockets::Asked {
+                add_inputs,
+                add_outputs,
+                rename_inputs,
+                rename_outputs,
+                remove_inputs,
+                remove_outputs,
+                order_inputs,
+                order_outputs,
+            },
+        ),
         E::Paste {
             scope,
             fragment,

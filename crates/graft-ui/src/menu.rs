@@ -530,7 +530,8 @@ pub fn place<T>(depth: usize, level: &Level<T>, body: impl IntoElement + 'static
                 div()
                     .relative()
                     .child(body)
-                    .child(crate::pick_list::scrollbar(&level.scroll)),
+                    .child(crate::pick_list::scrollbar(&level.scroll))
+                    .child(crate::tip::modal(("menu-mark", depth))),
             ),
     )
     .with_priority(1 + depth)

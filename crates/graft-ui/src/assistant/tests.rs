@@ -19,6 +19,7 @@ mod assets;
 mod cards;
 mod chats;
 mod look;
+mod steer;
 
 use super::panel::AssistantPanel;
 use super::rows::Kind;
@@ -90,6 +91,8 @@ impl<'a> Window<'a> {
             data_dir: dir.0.clone(),
             network_file: Some(network.clone()),
             outputs_dir: dir.0.join("out"),
+            // Never the folder of whoever runs the tests.
+            workflows_dir: Some(dir.0.join("workflows")),
             ..Config::defaults()
         };
         let engine = LocalEngine::start(config, false).expect("an engine");
@@ -176,6 +179,20 @@ impl<'a> Window<'a> {
         ),
     ) {
         self.panel.clone().update_in(self.cx, f);
+        self.cx.run_until_parked();
+    }
+
+    /// The question over the window: its title and what it says.
+    fn asked(&mut self) -> Option<(String, Vec<String>)> {
+        self.cx
+            .update(|window, cx| crate::dialog::asked(window, cx))
+    }
+
+    #[track_caller]
+    fn press(&mut self, button: &'static str) {
+        let at = self.cx.debug_bounds(button);
+        let at = at.unwrap_or_else(|| panic!("no {button}")).center();
+        self.cx.simulate_click(at, Default::default());
         self.cx.run_until_parked();
     }
 
@@ -323,7 +340,7 @@ fn ctrl_i_follows_the_assistant_to_its_region(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn enter_while_it_answers_holds_the_message(cx: &mut TestAppContext) {
+fn ctrl_enter_while_it_answers_keeps_the_message_for_after(cx: &mut TestAppContext) {
     let scripts = vec![
         script("second", vec![Step::say("And two.")]),
         script("", vec![slow(Step::say(LONG))]),
@@ -331,18 +348,20 @@ fn enter_while_it_answers_holds_the_message(cx: &mut TestAppContext) {
     let mut w = Window::open("next", scripts, cx);
     w.ask("first");
     w.until("text", |p| last(p).is_some_and(|t| !text(t).is_empty()));
-    w.ask("second");
-    let next = w.read(|p| p.shown.as_ref().and_then(|s| s.next.clone()));
-    assert_eq!(next.map(|d| d.text).as_deref(), Some("second"));
-    // × gives it back, and it can be held again.
-    w.act(|p, window, cx| p.take_next(window, cx));
+    w.write("second");
+    w.keys("ctrl-enter");
+    assert_eq!(steer::waiting(&mut w), ["second"]);
+    // Edit gives it back, and it can be kept again.
+    let id = w.read(|p| p.shown.as_ref().map(|s| s.chat.waiting[0].id.clone()));
+    let id = id.expect("it waits");
+    w.act(|p, window, cx| p.take_back(&id, window, cx));
     assert_eq!(w.in_the_box(), "second");
-    w.keys("enter");
+    w.keys("ctrl-enter");
     w.until("the second answer", |p| {
         last(p).is_some_and(|t| text(t) == "And two.")
     });
     w.ended();
-    assert!(w.read(|p| p.shown.as_ref().is_some_and(|s| s.next.is_none())));
+    assert!(steer::waiting(&mut w).is_empty());
 }
 
 #[gpui_kit::test]
@@ -488,6 +507,62 @@ fn undo_takes_the_whole_turn_back(cx: &mut TestAppContext) {
     assert_eq!(edits, Some(graft_graph::TurnEdits::Older));
 }
 
+/// Nodes made a subgraph and its copy, a frame round them: one answer, one Undo, pressed on its card.
+#[gpui_kit::test]
+fn undo_takes_a_group_and_a_copy_of_one_answer_back(cx: &mut TestAppContext) {
+    let more = |ops: serde_json::Value| Step::call("edit_more", json!({"ops": ops}));
+    let scripts = vec![
+        script(
+            "group",
+            vec![
+                more(
+                    json!([{"op": "collapse_to_subgraph", "ids": ["n_a", "n_b"], "title": "Words",
+                    "subgraph": "sg_words", "call": "n_words"}]),
+                ),
+                more(json!([{"op": "copy_subgraph", "id": "n_words", "subgraph": "sg_own"}])),
+                Step::call(
+                    "edit_frames",
+                    json!({"frames": [{"do": "add", "title": "Mine", "nodes": ["n_words"]}]}),
+                ),
+                Step::say("Grouped, with a copy of its own."),
+            ],
+        ),
+        script("", vec![add("n_a"), add("n_b"), Step::say("Two texts.")]),
+    ];
+    let mut w = Window::open("undo-group", scripts, cx);
+    let doc = |w: &mut Window| {
+        let (doc, _) = w.canvas.read_with(w.cx, |c, _| c.current_workflow());
+        let doc = serde_json::to_value(&doc).expect("a workflow");
+        let keys = |v: &serde_json::Value| {
+            let keys = v.as_object().map(|o| o.keys().cloned().collect());
+            keys.unwrap_or_default()
+        };
+        let (nodes, subgraphs): (Vec<String>, Vec<String>) =
+            (keys(&doc["nodes"]), keys(&doc["subgraphs"]));
+        (nodes, subgraphs, doc.to_string().contains("\"Mine\""))
+    };
+    w.ask("two texts");
+    w.ended();
+    let before = doc(&mut w);
+    assert_eq!(before, (vec!["n_a".into(), "n_b".into()], vec![], false));
+    w.ask("group them");
+    w.ended();
+    let grouped = doc(&mut w);
+    assert_eq!(grouped.0, ["n_words"]);
+    assert!(grouped.1.contains(&"sg_own".to_owned()), "{grouped:?}");
+    assert!(grouped.2, "the frame is there");
+    assert!(
+        w.cx.debug_bounds("show-turn").is_some(),
+        "the group is there"
+    );
+    let at = w.cx.debug_bounds("undo-turn").expect("Undo").center();
+    w.press("undo-turn");
+    assert_eq!(doc(&mut w), before);
+    w.cx.simulate_click(at, Default::default());
+    w.cx.run_until_parked();
+    assert_eq!(doc(&mut w), grouped, "Redo stands where Undo was");
+}
+
 #[gpui_kit::test]
 fn a_changed_message_can_keep_the_changes(cx: &mut TestAppContext) {
     change_a_message(true, cx);
@@ -512,9 +587,20 @@ fn change_a_message(keep: bool, cx: &mut TestAppContext) {
     assert!(w.in_box());
     w.write(" or two");
     w.keys("enter");
-    assert!(w.read(|p| p.composer.asking.is_some()), "it asks first");
+    assert_eq!(
+        w.asked().expect("it asks first").0,
+        "Replace the answer to “add one”?"
+    );
     assert_eq!(text(&w.last()), "One.");
-    w.act(|p, window, cx| p.answer_keep(keep, window, cx));
+    w.press("ask-cancel");
+    assert_eq!(
+        w.in_the_box(),
+        "add one or two",
+        "nothing that was typed is lost"
+    );
+    w.act(|p, window, cx| p.focus_box(window, cx));
+    w.keys("enter");
+    w.press(if keep { "ask-main" } else { "ask-take-back" });
     w.ended();
     assert_eq!(w.last().draft.text, "add one or two");
     assert_eq!(

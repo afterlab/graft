@@ -359,7 +359,7 @@ async fn runs(engine: &Arc<LocalEngine>, doc: &DocId) -> Result<(), String> {
         .0
         .iter()
         .filter(|d| d.severity == Severity::Error && !picture(d));
-    match errors.map(crate::context::problem).next() {
+    match errors.map(crate::context::problems::problem).next() {
         None => Ok(()),
         Some(problem) => Err(problem),
     }
@@ -413,6 +413,7 @@ impl Check {
 /// refuses for what it means ("no node type is called KSampler") was read.
 fn unreadable(t: &crate::chats::ToolUse, definitions: &[Value]) -> bool {
     let definition = definitions.iter().find(|d| d["name"] == t.name.as_str());
+    let definition = (definition.cloned()).or_else(|| crate::agent::seldom_definition(&t.name));
     definition.is_none_or(|d| !fits(&d["parameters"], &t.arguments))
 }
 
@@ -605,7 +606,8 @@ mod tests {
         let refused = "invalid arguments for describe_node: no node type is called \"KSampler\"";
         let read = [
             call("describe_node", json!({"type": "KSampler"}), refused),
-            call("run", json!({"count": 8}), "the workflow has problems"),
+            call("run", json!({"count": 9999}), "the workflow has problems"),
+            call("memory", json!({"free": ["all"]}), "the user said no"),
             call("search_nodes", json!({}), ""),
             call(
                 "edit_graph",
@@ -624,7 +626,8 @@ mod tests {
         let unread = [
             call("describe_node", json!({}), ""),
             call("describe_node", json!({"type": 3}), ""),
-            call("run", json!({"count": 9}), ""),
+            call("run", json!({"count": 10_000}), ""),
+            call("memory", json!({"free": "all"}), ""),
             call("run", json!({"count": 1.5}), ""),
             call("get_graph", json!({"doc": "x"}), ""),
             call("edit_graph", json!({"ops": []}), ""),

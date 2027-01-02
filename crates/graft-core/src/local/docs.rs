@@ -1,6 +1,6 @@
 //! Documents: one `Session` per open document, and the one write path (`edit`).
 
-use super::LocalEngine;
+use super::{LocalEngine, reading::Seen};
 use crate::{
     CardView, CardViews, CoreError, DocId, DocInfo, DocSource, EngineEvent, Result, ScopeView,
     util::{io_err, lock, other, short_id, write_atomic},
@@ -43,12 +43,25 @@ pub type Renamer = Arc<
 pub(crate) struct DocTable {
     pub docs: BTreeMap<DocId, DocEntry>,
     pub active: Option<DocId>,
+    /// The last revision of each workflow that was closed, by its graph id. Who read one of them and asks what changed
+    /// since is told that it is too old, also when the workflow is open again.
+    closed: BTreeMap<String, Revision>,
 }
 
 impl DocTable {
+    fn insert(&mut self, id: DocId, mut entry: DocEntry) {
+        if let Some(last) = self.closed.get(&entry.session.snapshot().id) {
+            entry.session.count_on(*last);
+        }
+        self.docs.insert(id, entry);
+    }
+
     /// Takes a document out; the last one left becomes the active one in its place.
     pub fn remove(&mut self, doc: &DocId) -> Option<DocEntry> {
         let gone = self.docs.remove(doc)?;
+        let last = self.closed.entry(gone.session.snapshot().id.clone());
+        let last = last.or_default();
+        *last = (*last).max(gone.session.revision());
         if self.active.as_ref() == Some(doc) {
             self.active = self.docs.keys().next_back().cloned();
         }
@@ -60,6 +73,8 @@ pub(crate) struct DocEntry {
     pub session: Session,
     /// The state the recovery folder holds, or that needs no copy there.
     pub recovery: Option<(Revision, Option<PathBuf>)>,
+    /// The document it was made a copy of ([`LocalEngine::copied_from`]).
+    pub copy_of: Option<DocId>,
 }
 
 impl DocEntry {
@@ -67,6 +82,7 @@ impl DocEntry {
         Self {
             session,
             recovery: None,
+            copy_of: None,
         }
     }
 
@@ -161,7 +177,7 @@ impl LocalEngine {
     pub(crate) fn insert_entry(&self, id: DocId, entry: DocEntry) {
         {
             let mut t = lock(&self.docs);
-            t.docs.insert(id.clone(), entry);
+            t.insert(id.clone(), entry);
             t.active = Some(id.clone());
         }
         self.hub.publish(EngineEvent::DocOpened { doc: id });
@@ -184,18 +200,7 @@ impl LocalEngine {
                 }
                 (read_graph(&path)?, Some(path))
             }
-            DocSource::Png { path } => {
-                let text = graft_engine::png_meta::graph_from_png(&path)
-                    .map_err(|e| io_err(path.display(), e))?;
-                let text = text
-                    .ok_or_else(|| other(format!("{} carries no Graft graph", path.display())))?;
-                (
-                    GraphDoc::load(&text)
-                        .map_err(|e| other(format!("{}: {e}", path.display())))?
-                        .with_new_id(),
-                    None,
-                )
-            }
+            DocSource::Png { path } => (graph_of_png(&path)?.with_new_id(), None),
         };
         let (mut session, _report) = self.new_session(graph);
         if let Some(path) = path {
@@ -242,7 +247,7 @@ impl LocalEngine {
         );
         let doc_dir = target.parent().map(PathBuf::from).unwrap_or_default();
         let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old_dir.as_deref())?;
-        self.take_assets_along(&graph, &doc_dir, old_dir.as_deref())?;
+        let assets = self.take_assets_along(&graph, &doc_dir, old_dir.as_deref())?;
         for site in &missing {
             tracing::warn!(
                 "saving {}: input {} ({}) is missing",
@@ -251,9 +256,11 @@ impl LocalEngine {
                 site.label()
             );
         }
-        if !changes.is_empty() {
+        if !changes.is_empty() || !assets.is_empty() {
+            let mut ops = graft_graph::rewrite_ops(&graph, &changes);
+            ops.extend(assets);
             let tx = Transaction {
-                ops: graft_graph::rewrite_ops(&graph, &changes),
+                ops,
                 label: Some("Collect input files".into()),
                 coalesce: None,
             };
@@ -326,6 +333,10 @@ impl LocalEngine {
             return Err(other(format!("{} is there already.", new.display())));
         }
         std::fs::rename(&old, &new).map_err(|e| io_err(old.display(), e))?;
+        let templates = crate::templates::own::folder(&self.config.data_dir);
+        if crate::templates::own::is_in(&templates, &docfile::canonical(&new)) {
+            crate::templates::own::renamed(&old, &new);
+        }
         self.with_session(doc, |s| match s.is_dirty() {
             true => s.file_moved(new.clone()),
             false => s.mark_saved(new.clone()),
@@ -453,13 +464,24 @@ impl LocalEngine {
         base: Option<Revision>,
         origin: Origin,
     ) -> Result<Applied> {
+        self.edit_seen(doc, tx, base, origin).map(|(a, _)| a)
+    }
+
+    /// [`Self::edit`] with the document before and after it.
+    pub(super) fn edit_seen(
+        &self,
+        doc: &DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<(Applied, Seen)> {
         let asked = tx.label.clone();
         let mut t = lock(&self.docs);
         let entry = t
             .docs
             .get_mut(doc)
             .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
-        let before = entry.session.revision();
+        let (before, was) = (entry.session.revision(), entry.session.snapshot());
         let tx = self.bind_assets(&entry.session, tx);
         let applied = entry
             .session
@@ -476,7 +498,16 @@ impl LocalEngine {
                 changes: applied.changes.clone(),
             });
         }
-        Ok(applied)
+        let seen = Seen {
+            before: was,
+            after: entry.session.snapshot(),
+            dir: entry
+                .session
+                .path()
+                .and_then(|p| p.parent())
+                .map(PathBuf::from),
+        };
+        Ok((applied, seen))
     }
 
     /// Where the edits of one assistant's turn are in the document's history.
@@ -556,8 +587,16 @@ pub(crate) fn read_graph(path: &Path) -> Result<GraphDoc> {
     GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))
 }
 
+/// The workflow a picture of ours carries.
+pub(crate) fn graph_of_png(path: &Path) -> Result<GraphDoc> {
+    let text =
+        graft_engine::png_meta::graph_from_png(path).map_err(|e| io_err(path.display(), e))?;
+    let text = text.ok_or_else(|| other(format!("{} carries no Graft graph", path.display())))?;
+    GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))
+}
+
 /// The file starts with the PNG signature.
-fn is_png(path: &Path) -> bool {
+pub(crate) fn is_png(path: &Path) -> bool {
     let mut head = [0u8; 8];
     std::fs::File::open(path)
         .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))

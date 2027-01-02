@@ -9,12 +9,12 @@
 //! region shows a drop place of its own, `drop_place`), or moved with its menu (right click, or the menu key on
 //! the header). The area itself is locked: it never splits a region or moves a panel by itself.
 
+use crate::tip::Tooltip;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::dock::{
     DockArea, DockAreaRenderer, DockContext, DockEvent, DockPlacement, TabGroupContext,
     TabGroupRenderer,
 };
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;

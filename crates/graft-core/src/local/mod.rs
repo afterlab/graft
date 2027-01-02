@@ -10,6 +10,7 @@ mod approve;
 mod assets;
 mod bundle;
 mod check;
+mod details;
 mod docs;
 mod downloads;
 mod fetch;
@@ -17,27 +18,38 @@ mod folders;
 mod gitgc;
 mod gitplug;
 mod iface;
+mod import;
 mod install;
 mod installed;
 mod journal;
 #[cfg(windows)]
 mod junction;
+mod numbers;
 mod own_parts;
 mod plugins;
 mod portable;
 mod prefs;
 mod prepare;
+mod previews;
+mod reading;
 mod recipes;
 mod recovery;
 mod requires;
 mod resolver;
+mod results;
 mod run;
+mod runs;
+mod sets;
 mod setup;
 mod step;
 mod storage;
+mod tabs;
+mod take_over;
 
 pub use again::KeptRun;
+pub use assets::ffmpeg;
 pub use check::RunCheck;
+pub use details::{OldDetails, TidiedDetails};
 pub use docs::Renamer;
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
@@ -121,6 +133,8 @@ pub struct LocalEngine {
     owned: Mutex<Option<tokio::runtime::Runtime>>,
     /// Who renames a workflow's file when an agent asks (the app's tabs), else the engine itself.
     pub(crate) renamer: Mutex<Option<Renamer>>,
+    /// Who reads the workflows of other programs (the app's windows).
+    pub(crate) importer: Mutex<Option<crate::Importer>>,
     /// The cards of each scope as a window drew them last, with the workflow they were drawn from.
     pub(crate) drawn: Mutex<HashMap<(DocId, graft_graph::Scope), docs::Drawn>>,
 }
@@ -190,6 +204,7 @@ impl LocalEngine {
         ));
         rc.disk_cache_bytes = config.cache.disk_gb.saturating_mul(1_000_000_000);
         rc.temp_bytes = config.storage.temp_bytes();
+        rc.details_file = config.outputs.details_file;
         rc.keep_free_bytes = config.storage.keep_free_bytes();
         // A command on a small disk makes room like the app, and stops only when the disk is as good as full.
         rc.pause_below = headless.then_some(1_000_000_000);
@@ -242,6 +257,7 @@ impl LocalEngine {
             agents: Arc::new(crate::AgentPresence::new(config.agents.allow_attach)),
             owned: Mutex::new(owned.0.take()),
             renamer: Mutex::default(),
+            importer: Mutex::default(),
             drawn: Mutex::default(),
             headless,
             handle: handle.clone(),
@@ -260,6 +276,7 @@ impl LocalEngine {
         engine.spawn_failed_plugins();
         engine.spawn_replanned();
         engine.spawn_autosave();
+        engine.spawn_record_clean_up();
         engine.start_watchers();
         engine.start_assets();
         if headless {

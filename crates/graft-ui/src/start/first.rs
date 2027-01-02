@@ -166,7 +166,7 @@ impl StartScreen {
         let name = template_of(card)?;
         let template = self.templates.iter().find(|t| t.name == name)?;
         Some(PrepareRequest {
-            source: GraphSource::Graph { graph: template.new_document() },
+            source: GraphSource::graph(template.new_document()),
             origin: Origin::Ui,
             skip: Vec::new(),
             instead: Vec::new(),

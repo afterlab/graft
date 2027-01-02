@@ -5,7 +5,7 @@
 //! Mounts: `install` runs once at start-up and `menu_items` adds rows to the menu named by the
 //! section (`crate::mounts`).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -44,8 +44,11 @@ pub(crate) struct PastNode {
     /// The node path as the engine names it, and the name its card had.
     pub node: String,
     pub title: String,
-    /// `done`, `cached`, `failed`, `cancelled`, `not run`, `queued` or what a running node does now.
+    /// `done`, `cached`, `failed`, `cancelled`, `held`, `not run`, `queued` or what a running node does now.
     pub state: String,
+    /// What the run held it for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
     #[serde(default)]
     pub start: Option<u64>,
     #[serde(default)]
@@ -108,6 +111,9 @@ pub(crate) struct Past {
     pub computed: bool,
     #[serde(default)]
     pub bytes: u64,
+    /// The values it was given in place of those of the workflow, by `node:port`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
     /// The files it saved.
     pub outputs: Vec<PathBuf>,
     /// The files it only previewed: they go when Graft closes, so the history file does not name them.
@@ -140,7 +146,11 @@ impl Past {
             PastNode {
                 node: n.node.clone(),
                 title: name(&n.node),
-                state: node_state(&n.state),
+                state: match (&n.state, &n.held) {
+                    (NodeRunState::Skipped, Some(_)) => "held".to_owned(),
+                    (state, _) => node_state(state),
+                },
+                held: n.held.clone(),
                 start,
                 // One that did not end by itself took until the job ended (or until now).
                 ms: n.ms.or_else(|| Some(total?.saturating_sub(start?))),
@@ -171,11 +181,17 @@ impl Past {
             batch: run.batch.map(|tag| PastBatch::new(tag, session)),
             again: None,
             work: run.work,
-            computed: run.computed(),
+            computed: run.computed() && !run.holds(),
             bytes: run.bytes,
+            values: BTreeMap::new(),
             outputs: files(OutputKind::Saved),
             previews: files(OutputKind::Preview),
         }
+    }
+
+    /// "Steps 30, CFG 3.5": what set this run apart from the others of its batch. None: nothing did.
+    pub(crate) fn given(&self) -> Option<String> {
+        given(&self.values)
     }
 
     /// Graft quits while it waits or runs.
@@ -183,7 +199,7 @@ impl Past {
         "cancelled".clone_into(&mut self.status);
         for node in &mut self.nodes {
             node.state = match node.state.as_str() {
-                "done" | "cached" | "failed" | "cancelled" | "not run" => continue,
+                "done" | "cached" | "failed" | "cancelled" | "held" | "not run" => continue,
                 "queued" => "not run".to_owned(),
                 _ => "cancelled".to_owned(),
             };
@@ -366,6 +382,8 @@ struct Stored {
     batches: Vec<Batch>,
     #[serde(default)]
     summary: Option<Summary>,
+    #[serde(default)]
+    stopped: Vec<String>,
 }
 
 /// The same, written from what the history holds.
@@ -374,6 +392,8 @@ struct Writing<'a> {
     runs: Vec<&'a Past>,
     batches: &'a [Batch],
     summary: &'a Option<Summary>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    stopped: &'a [String],
 }
 
 #[derive(Debug, Default)]
@@ -382,6 +402,9 @@ pub(crate) struct History {
     items: Vec<Arc<Past>>,
     batches: Vec<Batch>,
     summary: Option<Summary>,
+    /// Runs that were stopped before they began, the newest last: they are not listed, and a chat that started them says
+    /// what became of them.
+    stopped: Vec<String>,
     /// Counts the changes; and the one the file has, which also keeps two writings apart.
     changes: u64,
     written: Arc<Mutex<u64>>,
@@ -393,6 +416,7 @@ pub(crate) struct Snapshot {
     items: Vec<Arc<Past>>,
     batches: Vec<Batch>,
     summary: Option<Summary>,
+    stopped: Vec<String>,
     change: u64,
     written: Arc<Mutex<u64>>,
 }
@@ -408,6 +432,7 @@ impl Snapshot {
             runs: self.items.iter().map(|p| &**p).collect(),
             batches: &self.batches,
             summary: &self.summary,
+            stopped: &self.stopped,
         };
         let write = || -> std::io::Result<()> {
             std::fs::create_dir_all(self.path.parent().unwrap_or(Path::new(".")))?;
@@ -442,6 +467,7 @@ impl History {
             items: stored.runs.into_iter().map(Arc::new).collect(),
             batches: stored.batches,
             summary: stored.summary,
+            stopped: stored.stopped,
             ..Default::default()
         }
     }
@@ -464,6 +490,7 @@ impl History {
                 items: self.items.clone(),
                 batches: self.batches.clone(),
                 summary: self.summary.clone(),
+                stopped: self.stopped.clone(),
                 change: self.changes,
                 written: self.written.clone(),
             })
@@ -602,6 +629,7 @@ impl History {
     pub(crate) fn remove(&mut self, ids: &[JobId]) {
         let back: HashSet<&str> = ids.iter().map(|id| id.0.as_str()).collect();
         self.items.retain(|p| !back.contains(p.id.as_str()));
+        self.stopped.retain(|id| !back.contains(id.as_str()));
         if let Some(summary) = &mut self.summary {
             let left = summary.tally.cancelled.saturating_sub(back.len() as u32);
             summary.tally.cancelled = left;
@@ -631,8 +659,33 @@ impl History {
     pub(crate) fn clear(&mut self) {
         self.items.clear();
         self.batches.clear();
+        self.stopped.clear();
         self.summary = None;
         self.changes += 1;
+    }
+
+    /// A run was stopped before it began.
+    pub(crate) fn stopped(&mut self, id: &JobId) {
+        self.stopped.push(id.0.clone());
+        let over = self.stopped.len().saturating_sub(KEEP_PAST);
+        self.stopped.drain(..over);
+        self.changes += 1;
+    }
+
+    /// How many of these runs failed and how many were stopped, as far as it is known.
+    pub(crate) fn ends_of(&self, jobs: &[String]) -> Tally {
+        let of: HashSet<&str> = jobs.iter().map(String::as_str).collect();
+        let mut tally = Tally::default();
+        for past in self.items.iter().filter(|p| of.contains(p.id.as_str())) {
+            tally.add(match past.status.as_str() {
+                "failed" => JobStatus::Failed,
+                "cancelled" => JobStatus::Cancelled,
+                _ => JobStatus::Succeeded,
+            });
+        }
+        let stopped = self.stopped.iter().filter(|id| of.contains(id.as_str()));
+        tally.cancelled += stopped.count() as u32;
+        tally
     }
 
     pub(crate) fn find(&self, id: &str) -> Option<&Past> {
@@ -649,6 +702,12 @@ fn compact(run: &mut Arc<Past>) {
         run.nodes.retain(|n| Some(&n.node) == failed.as_ref());
         run.detail = run.detail.as_deref().map(|d| tail_of(d, KEEP_OLD_DETAIL));
     }
+}
+
+/// The values a run was given, in words.
+pub(crate) fn given(values: &BTreeMap<String, serde_json::Value>) -> Option<String> {
+    let port = |_: &str, port: &str| crate::display::port(port, None);
+    (!values.is_empty()).then(|| crate::assistant::given(values, port))
 }
 
 /// "40 s", "12 min", "6 h 40 min": a time as people say it.
@@ -695,8 +754,28 @@ pub(crate) fn run_first(engine: Option<&Arc<LocalEngine>>, jobs: &[JobId]) {
     }
 }
 
+/// The graph a job ran: what Graft kept of the run; of one of an older version, the details file beside an output.
+fn graph_kept(
+    records: Option<&graft_engine::Records>,
+    job: &JobId,
+    outputs: &[PathBuf],
+) -> Option<String> {
+    let graph = |text: String| {
+        let mut all: serde_json::Value = serde_json::from_str(&text).ok()?;
+        (all.get("job")?.as_str()? == job.0).then(|| all["graph"].take().to_string())
+    };
+    let beside = || {
+        let mut files = outputs
+            .iter()
+            .map(|p| graft_engine::manifest::sidecar_path(p));
+        files.find_map(|p| std::fs::read_to_string(p).ok().and_then(graph))
+    };
+    let kept = records.and_then(|r| r.of_run(&job.0));
+    kept.and_then(graph).or_else(beside)
+}
+
 /// Opens the workflow a job ran as a new tab: the resolved graph of this session's run, else the
-/// graph embedded in one of the PNGs it saved, else a graph file it saved. False when there is none.
+/// graph embedded in one of the PNGs it saved, else what Graft kept of its outputs, else a graph file it saved. False when there is none.
 pub(crate) fn recall(
     canvas: &Entity<CanvasView>,
     engine: Option<&Arc<LocalEngine>>,
@@ -712,9 +791,12 @@ pub(crate) fn recall(
             .iter()
             .find_map(|p| graft_engine::png_meta::graph_from_png(p).ok().flatten())
     };
+    let records = engine.map(|e| e.records().as_ref());
+    let from_record = || graph_kept(records, job, outputs);
     let doc = from_manifest
         .into_iter()
         .chain(from_png())
+        .chain(std::iter::once_with(from_record).flatten())
         .find_map(|text| graft_graph::GraphDoc::load(&text).ok());
     if let Some(doc) = doc {
         canvas.update(cx, |c, cx| c.open_workflow(doc, None, cx));
@@ -734,6 +816,25 @@ mod tests {
     use super::*;
     // gpui_kit::* brings gpui's own `test` attribute through `super::*`, which recurses; ask for the std one.
     use core::prelude::v1::test;
+
+    /// A clip's workflow opens again from Graft's record, or from the details file an older version left; never from that of
+    /// another run.
+    #[test]
+    fn a_runs_workflow_comes_from_the_record_or_the_details_file() {
+        let t = crate::viewer::made_up::Made::new("recall");
+        let run = JobId("j1".into());
+        let outputs = [t.film.clone()];
+        let graph = |r| graph_kept(Some(r), &run, &outputs);
+        assert_eq!(graph(&t.records), None);
+        t.beside();
+        assert!(graph(&t.records).unwrap().contains("a red kettle"));
+        assert_eq!(
+            graph_kept(Some(&t.records), &JobId("j2".into()), &outputs),
+            None
+        );
+        t.only_kept();
+        assert!(graph(&t.records).unwrap().contains("a red kettle"));
+    }
 
     /// Test 12: a time is said from the third run that computed something, and only from runs of the same workflow.
     #[test]
@@ -772,6 +873,13 @@ mod tests {
         let old = r#"[{"id":"a","title":"Portrait","status":"failed","finished":5,"ms":1200,"error":"no","outputs":["a.png"]}]"#;
         let items: Vec<Past> = serde_json::from_str(old).expect("the old file");
         assert_eq!(items[0].error.as_deref(), Some("no"));
+        assert_eq!(items[0].given(), None);
+        // The values a run was given come back with it.
+        let mut with = items[0].clone();
+        with.values = [("n_base:steps".to_owned(), serde_json::json!(20))].into();
+        let kept = serde_json::to_string(&with).expect("written");
+        let back: Past = serde_json::from_str(&kept).expect("read");
+        assert_eq!(back.given().as_deref(), Some("Steps 20"));
         assert!(items[0].nodes.is_empty() && items[0].batch.is_none());
     }
 

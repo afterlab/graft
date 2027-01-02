@@ -172,9 +172,17 @@ impl IpcEngine {
         client: &str,
         token: Option<&str>,
     ) -> io::Result<Option<Self>> {
-        let Some((conn, headless, minor)) = raw_handshake(data_dir, client, token).await? else {
-            return Ok(None);
-        };
+        let found = raw_handshake(data_dir, client, token).await?;
+        Ok(found.map(|found| Self::over(data_dir, client, token, found)))
+    }
+
+    /// The engine behind a connection that is made.
+    pub(crate) fn over(
+        data_dir: &Path,
+        client: &str,
+        token: Option<&str>,
+        (conn, headless, minor): (Conn, bool, u16),
+    ) -> Self {
         let (link, _) = watch::channel(Link::Reconnecting);
         let inner = Arc::new(Inner {
             data_dir: data_dir.to_path_buf(),
@@ -188,12 +196,12 @@ impl IpcEngine {
             server_minor: AtomicU16::new(minor),
         });
         let supervisor = tokio::spawn(supervise(inner.clone(), conn, token.map(str::to_string)));
-        Ok(Some(Self {
+        Self {
             endpoint: crate::endpoint::endpoint(data_dir),
             headless,
             inner,
             supervisor,
-        }))
+        }
     }
 
     /// Names the MCP client this connection serves (`graft mcp`, after the client's `initialize`): the
@@ -209,23 +217,15 @@ impl IpcEngine {
         }
     }
 
-    async fn storage_rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
-        self.knows(STORAGE_SINCE)?;
-        self.rpc(call).await
-    }
-
-    fn knows(&self, since: u16) -> Result<()> {
-        if self.inner.server_minor.load(Ordering::SeqCst) < since {
-            return Err(CoreError::Other {
-                message: "the running Graft is older than this command: restart it".into(),
-            });
-        }
-        Ok(())
-    }
-
     async fn rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let tx = self.inner.wait_up().await?;
+        // Known once the connection is up: after a reconnect it may be another Graft that answers.
+        if self.inner.server_minor.load(Ordering::SeqCst) < call.since() {
+            return Err(CoreError::Other {
+                message: graft_core::OLDER_GRAFT.into(),
+            });
+        }
         let (reply, answer) = oneshot::channel();
         self.inner
             .pending
@@ -455,19 +455,22 @@ impl EngineApi for IpcEngine {
         self.rpc(ApiCall::Outputs { job }).await
     }
     async fn list_outputs(&self, q: OutputQuery) -> Result<OutputsPage> {
-        self.storage_rpc(ApiCall::ListOutputs { q }).await
+        self.rpc(ApiCall::ListOutputs { q }).await
     }
     async fn mark_outputs(&self, paths: Vec<PathBuf>, mark: Option<OutputMark>) -> Result<()> {
-        self.storage_rpc(ApiCall::MarkOutputs { paths, mark }).await
+        self.rpc(ApiCall::MarkOutputs { paths, mark }).await
     }
     async fn storage(&self) -> Result<StorageState> {
-        self.storage_rpc(ApiCall::Storage).await
+        self.rpc(ApiCall::Storage).await
     }
     async fn clear_storage(&self, part: StoragePart) -> Result<StorageCleared> {
-        self.storage_rpc(ApiCall::ClearStorage { part }).await
+        self.rpc(ApiCall::ClearStorage { part }).await
+    }
+    async fn details_files(&self, set: Option<bool>) -> Result<bool> {
+        self.rpc(ApiCall::DetailsFiles { set }).await
     }
     async fn queue(&self, action: QueueAction, origin: graph::Origin) -> Result<QueueStatus> {
-        self.storage_rpc(ApiCall::Queue { action, origin }).await
+        self.rpc(ApiCall::Queue { action, origin }).await
     }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
         self.rpc(ApiCall::ListModels { q }).await
@@ -509,11 +512,9 @@ impl EngineApi for IpcEngine {
         self.rpc(ApiCall::ImportWorkflow { bundle, dest }).await
     }
     async fn asset_report(&self, req: RunRequest) -> Result<AssetReport> {
-        self.knows(ASSETS_SINCE)?;
         self.rpc(ApiCall::AssetReport { req }).await
     }
     async fn asset_call(&self, asset: types::AssetCall) -> Result<types::AssetReply> {
-        self.knows(ASSETS_SINCE)?;
         let asset = Box::new(asset);
         self.rpc(ApiCall::AssetCall { asset }).await
     }
@@ -615,6 +616,98 @@ impl EngineApi for IpcEngine {
     }
     async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
         self.rpc(ApiCall::RenameDocument { doc, name }).await
+    }
+    fn templates_folder(&self) -> Option<PathBuf> {
+        Some(graft_core::templates::own::folder(&self.inner.data_dir))
+    }
+    async fn check(&self, req: CheckRequest) -> Result<CheckReport> {
+        self.rpc(ApiCall::Check { req }).await
+    }
+    async fn read_graph(&self, doc: DocId, query: graph::GraphQuery) -> Result<graph::GraphPart> {
+        self.rpc(ApiCall::ReadGraph { doc, query }).await
+    }
+    async fn describe_subgraph(&self, doc: DocId, id: String) -> Result<graph::SubgraphAbout> {
+        self.rpc(ApiCall::DescribeSubgraph { doc, id }).await
+    }
+    async fn changes_since(
+        &self,
+        doc: DocId,
+        since: graph::Revision,
+    ) -> Result<graph::ChangesSince> {
+        self.rpc(ApiCall::ChangesSince { doc, since }).await
+    }
+    async fn preview_edit(
+        &self,
+        doc: DocId,
+        tx: graph::Transaction,
+        base: Option<graph::Revision>,
+        origin: graph::Origin,
+    ) -> Result<graph::Applied> {
+        self.rpc(ApiCall::PreviewEdit {
+            doc,
+            tx,
+            base,
+            origin,
+        })
+        .await
+    }
+    async fn edit_changes(&self, doc: DocId, edit: String) -> Result<graph::EditChanges> {
+        self.rpc(ApiCall::EditChanges { doc, edit }).await
+    }
+    async fn undo_edit(
+        &self,
+        doc: DocId,
+        edit: String,
+        base: Option<graph::Revision>,
+        origin: graph::Origin,
+        turn: Option<graph::CoalesceKey>,
+        preview: bool,
+    ) -> Result<graph::Undone> {
+        self.rpc(ApiCall::UndoEdit {
+            doc,
+            edit,
+            base,
+            origin,
+            turn,
+            preview,
+        })
+        .await
+    }
+    async fn find_models(&self, req: ModelFind) -> Result<Vec<FoundModel>> {
+        self.rpc(ApiCall::FindModels { req }).await
+    }
+    async fn import_model(&self, req: graft_core::ImportModel) -> Result<ImportReport> {
+        self.rpc(ApiCall::ImportModel { req }).await
+    }
+    async fn find_results(&self, req: ResultFind) -> Result<Vec<FoundResult>> {
+        self.rpc(ApiCall::FindResults { req }).await
+    }
+    async fn list_runs(&self, q: RunQuery) -> Result<RunsPage> {
+        self.rpc(ApiCall::ListRuns { q }).await
+    }
+    async fn control_runs(&self, req: RunsControl) -> Result<RunsChanged> {
+        self.rpc(ApiCall::ControlRuns { req }).await
+    }
+    async fn run_log(&self, job: JobId, lines: u32) -> Result<RunLog> {
+        self.rpc(ApiCall::RunLog { job, lines }).await
+    }
+    async fn memory(&self, req: MemoryAsk) -> Result<MemoryReport> {
+        self.rpc(ApiCall::Memory { req }).await
+    }
+    async fn open_workflow(&self, path: PathBuf) -> Result<OpenedFile> {
+        self.rpc(ApiCall::OpenWorkflow { path }).await
+    }
+    async fn copy_document(&self, doc: DocId) -> Result<DocId> {
+        self.rpc(ApiCall::CopyDocument { doc }).await
+    }
+    async fn compare_document(&self, doc: DocId, with: CompareWith) -> Result<Compared> {
+        self.rpc(ApiCall::CompareDocument { doc, with }).await
+    }
+    async fn list_workflows(&self) -> Result<Vec<SavedWorkflow>> {
+        self.rpc(ApiCall::ListWorkflows).await
+    }
+    async fn put_away(&self, doc: DocId) -> Result<PutAway> {
+        self.rpc(ApiCall::PutAway { doc }).await
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();

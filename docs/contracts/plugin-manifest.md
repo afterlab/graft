@@ -71,6 +71,7 @@ was wrong).
 | `pure` | Rust only: may be constant-folded |
 | `effect` | `{kind, requires_approval}`: side-effect node |
 | `output_node` | default compile target (save, preview) |
+| `writes` | of an output node, since 0.1.6: `session` says that it writes only the session's temporary files, or none. A run that holds files still performs it ([core-api.md §8](core-api.md)). Without it, and with a word this Graft does not know, the node counts as one that saves |
 | `deprecated`, `migrations` | §5 |
 | `comfy` | ComfyUI import alias (product scope, declared now): `{class_type, inputs: {comfy name: port}, outputs, widgets (widgets_values order; `~name` skips a ComfyUI-only value)}` |
 | `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video"\|"audio", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion; audio: stacked waveforms with an A/B toggle at the same position), or `{"audio_range": {"source": <output>, "start": <input>, "end": <input>}}` the sound of `source` with a region dragged on its waveform written to the two `Float` seconds inputs in one edit, or `{"stems": {"sources": [<output>, ...]}}` the node's audio outputs as lanes with solo, mute and gain on one clock (Apply writes the mix as Gain, Make list and Mix audio list nodes); without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |

@@ -322,17 +322,23 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
         }
     });
     let mut tasks = JoinSet::new();
-    // The run requests being answered, which their caller may give up.
+    // The requests being answered that may wait for the user, which their caller may give up.
     let mut runs = std::collections::HashMap::new();
     let mut subscribed = false;
+    // What an agent calls itself, once it has said so.
+    let mut who = client.clone();
     let mut handover_rx = shared.handover_tx.subscribe();
     loop {
         tokio::select! {
             msg = read_frame_async::<_, ClientMsg>(&mut rx, MAX_FRAME) => match msg {
                 Ok(Some(ClientMsg::Request { id, call })) => {
-                    let is_run = matches!(*call, ApiCall::Run { .. });
-                    let task = tasks.spawn(answer(shared.clone(), out.clone(), id, *call));
-                    if is_run {
+                    let (call, silent) = match *call {
+                        ApiCall::Cancel { job } if client == AGENT_CLIENT => (asks_first(job, &who), true),
+                        call => (call, false),
+                    };
+                    let may_ask = call.may_ask();
+                    let task = tasks.spawn(answer(shared.clone(), out.clone(), id, call, silent));
+                    if may_ask {
                         runs.retain(|_, t: &mut tokio::task::AbortHandle| !t.is_finished());
                         runs.insert(id, task);
                     }
@@ -348,6 +354,7 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
                 }
                 Ok(Some(ClientMsg::Handover)) => handover::begin(&shared),
                 Ok(Some(ClientMsg::Identify { name, version })) => {
+                    who.clone_from(&name);
                     if let Some((p, id)) = &agent {
                         tracing::info!("ipc: agent {name} {version} attached");
                         p.identify(*id, &name, &version);
@@ -394,14 +401,26 @@ async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
 /// `minor`: the client's protocol minor; an event it cannot read would end its connection.
 async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>, minor: u16) {
     while let Ok(event) = events.recv().await {
-        use graft_core::ApprovalKindTag::{AssetChange, AssetRead};
-        use graft_core::EngineEvent::{ApprovalRequested, AssetsChanged, OutputsMarked, Storage};
+        use graft_core::ApprovalKindTag::{
+            AssetChange, AssetRead, ImportModel, ResultRead, Runs, UserRuns,
+        };
+        use graft_core::EngineEvent::{
+            ApprovalRequested, AssetsChanged, OutputsMarked, Run, Storage,
+        };
         let since = match &event {
             AssetsChanged { .. } => ASSETS_SINCE,
             ApprovalRequested { req } if matches!(req.kind.tag(), AssetChange | AssetRead) => {
                 ASSETS_SINCE
             }
+            ApprovalRequested { req }
+                if matches!(req.kind.tag(), ImportModel | Runs | UserRuns | ResultRead) =>
+            {
+                PARTS_SINCE
+            }
             Storage { .. } | OutputsMarked { .. } => STORAGE_SINCE,
+            Run {
+                run: graft_engine::RunEvent::NodeHeld { .. },
+            } => PARTS_SINCE,
             _ => 0,
         };
         if minor < since {
@@ -413,33 +432,64 @@ async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<Serve
     }
 }
 
-async fn answer(shared: Arc<Shared>, out: mpsc::Sender<ServerMsg>, id: u64, call: ApiCall) {
-    let is_run = matches!(call, ApiCall::Run { .. });
-    let result = if is_run && !shared.accepting.load(Ordering::SeqCst) {
+/// An agent's program of a release before cancels without a word: a run of the user is theirs to give up here too.
+fn asks_first(job: JobId, who: &str) -> ApiCall {
+    ApiCall::ControlRuns {
+        req: graft_core::RunsControl {
+            action: graft_core::RunsAction::Cancel,
+            jobs: vec![graft_core::RunRef::Job(job)],
+            state: None,
+            origin: graft_core::graph::Origin::Mcp {
+                client: who.to_owned(),
+            },
+        },
+    }
+}
+
+/// `silent`: the caller waits for the end of the call and no more.
+async fn answer(
+    shared: Arc<Shared>,
+    out: mpsc::Sender<ServerMsg>,
+    id: u64,
+    call: ApiCall,
+    silent: bool,
+) {
+    let starts = call.starts_runs();
+    let result = if starts && !shared.accepting.load(Ordering::SeqCst) {
         Err(CoreError::Denied {
             reason: "the engine is handing over to the Graft app and accepts no new jobs; retry in a moment".into(),
         })
     } else {
         let name = call.name();
         let result = call_engine(shared.engine.as_ref(), call).await;
-        if is_run {
+        if starts {
             track_jobs(&shared, &result);
         }
         tracing::debug!(
             "ipc: {name} -> {}",
             if result.is_ok() { "ok" } else { "error" }
         );
-        result
+        match silent {
+            true => result.map(|_| serde_json::Value::Null),
+            false => result,
+        }
     };
     let _ = out.send(ServerMsg::Response { id, result }).await;
 }
 
 fn track_jobs(shared: &Shared, result: &Result<serde_json::Value, CoreError>) {
-    if let Ok(v) = result
-        && let Ok(ids) = serde_json::from_value::<Vec<JobId>>(v.clone())
-    {
-        shared.jobs.lock().expect("jobs lock").extend(ids);
-    }
+    let jobs = new_jobs(result);
+    shared.jobs.lock().expect("jobs lock").extend(jobs);
+}
+
+/// The runs an answer queued: the jobs themselves, or the new ones of runs that were made again.
+fn new_jobs(result: &Result<serde_json::Value, CoreError>) -> Vec<JobId> {
+    let Ok(v) = result else { return Vec::new() };
+    let ids = match v {
+        serde_json::Value::Object(_) => v.get("new").cloned().unwrap_or_default(),
+        list => list.clone(),
+    };
+    serde_json::from_value(ids).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -474,5 +524,131 @@ mod tests {
             count
         };
         assert_eq!((told(1).await, told(STORAGE_SINCE).await), (1, 4));
+    }
+
+    /// The question about a model file is of a kind an older client cannot read: it would end its connection.
+    #[tokio::test]
+    async fn an_older_client_is_not_sent_a_question_it_cannot_read() {
+        for (minor, sent) in [(PARTS_SINCE - 1, 0), (PARTS_SINCE, 1)] {
+            let (events, from) = async_channel::unbounded();
+            let (out, mut to) = mpsc::channel(4);
+            let req = graft_core::ApprovalRequest {
+                id: "a".into(),
+                kind: graft_core::ApprovalKind::ImportModel {
+                    from: "a".into(),
+                    to: "b".into(),
+                    bytes: 1,
+                    how: graft_core::ImportHow::Copy,
+                    can_run_code: false,
+                },
+                summary: String::new(),
+                details: serde_json::Value::Null,
+                origin: graft_core::graph::Origin::Cli,
+            };
+            events
+                .try_send(EngineEvent::ApprovalRequested { req })
+                .unwrap();
+            drop(events);
+            forward_events(from, out, minor).await;
+            let got = usize::from(to.recv().await.is_some());
+            assert_eq!(got, sent, "1.{minor}");
+        }
+    }
+
+    /// Runs made again belong to the client as those it began, and only what queues runs is refused while handing over.
+    #[test]
+    fn runs_made_again_are_the_clients_runs() {
+        use graft_core::{RunsAction, RunsChanged, RunsControl};
+        let call = |action| ApiCall::ControlRuns {
+            req: RunsControl {
+                action,
+                jobs: vec![],
+                state: None,
+                origin: graft_core::graph::Origin::Cli,
+            },
+        };
+        assert!(call(RunsAction::Retry).starts_runs() && call(RunsAction::Retry).may_ask());
+        for action in [RunsAction::First, RunsAction::Cancel] {
+            assert!(!call(action).starts_runs() && call(action).may_ask());
+        }
+        let job = |id: &str| JobId(id.to_owned());
+        let changed = |new| {
+            Ok(serde_json::json!(RunsChanged {
+                jobs: vec![job("old")],
+                new,
+                left: vec![],
+            }))
+        };
+        assert_eq!(
+            new_jobs(&changed(vec![job("a"), job("b")])),
+            [job("a"), job("b")]
+        );
+        assert!(new_jobs(&changed(vec![])).is_empty());
+        assert_eq!(new_jobs(&Ok(serde_json::json!(["c"]))), [job("c")]);
+    }
+
+    /// So are the questions about runs and results.
+    #[tokio::test]
+    async fn an_older_client_is_not_sent_the_questions_about_runs() {
+        use graft_core::{ApprovalKind, RunsQuestion};
+        let runs = |action| ApprovalKind::Runs {
+            action,
+            count: 9,
+            workflow: "fox".into(),
+        };
+        let results = ApprovalKind::ResultRead {
+            agent: "Codex".into(),
+            goes_to: None,
+        };
+        let kinds = [
+            runs(RunsQuestion::Start),
+            runs(RunsQuestion::Cancel),
+            results,
+        ];
+        for (minor, sent) in [(PARTS_SINCE - 1, 0), (PARTS_SINCE, 3)] {
+            let (events, from) = async_channel::unbounded();
+            let (out, mut to) = mpsc::channel(4);
+            for kind in kinds.clone() {
+                let req = graft_core::ApprovalRequest {
+                    id: "a".into(),
+                    kind,
+                    summary: String::new(),
+                    details: serde_json::Value::Null,
+                    origin: graft_core::graph::Origin::Cli,
+                };
+                events
+                    .try_send(EngineEvent::ApprovalRequested { req })
+                    .unwrap();
+            }
+            drop(events);
+            forward_events(from, out, minor).await;
+            let mut got = 0;
+            while to.recv().await.is_some() {
+                got += 1;
+            }
+            assert_eq!(got, sent, "1.{minor}");
+        }
+    }
+
+    /// So is the event that says why a node is held; the state of the node that follows it says that it did not run.
+    #[tokio::test]
+    async fn an_older_client_is_not_sent_a_held_node() {
+        for (minor, sent) in [(PARTS_SINCE - 1, 0), (PARTS_SINCE, 1)] {
+            let (events, from) = async_channel::unbounded();
+            let (out, mut to) = mpsc::channel(4);
+            let run = graft_engine::RunEvent::NodeHeld {
+                job: graft_core::JobId("j".into()),
+                held: graft_core::graph::HeldNode {
+                    node: "save".into(),
+                    held: graft_core::graph::HeldFor::Files,
+                    why: "It saves files".into(),
+                },
+            };
+            events.try_send(EngineEvent::Run { run }).unwrap();
+            drop(events);
+            forward_events(from, out, minor).await;
+            let got = usize::from(to.recv().await.is_some());
+            assert_eq!(got, sent, "1.{minor}");
+        }
     }
 }

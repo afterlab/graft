@@ -31,6 +31,8 @@ mod asset_tests;
 #[cfg(test)]
 mod batch_tests;
 #[cfg(test)]
+mod copy_tests;
+#[cfg(test)]
 mod dock_tests;
 #[cfg(test)]
 mod fault_tests;
@@ -68,6 +70,8 @@ mod stop_tests;
 #[cfg(test)]
 mod tab_tests;
 mod tabs;
+#[cfg(test)]
+mod template_tests;
 #[cfg(test)]
 mod tour_tests;
 
@@ -183,6 +187,8 @@ impl Shell {
     ) -> Self {
         let panels = PanelSet::new(&bridge, canvas, cx);
         crate::assets_tab::attach(panels.graph(), cx);
+        let yours = crate::start::yours::of(&bridge, cx);
+        yours.update(cx, |y, _| y.attach(panels.graph()));
         crate::assets_tab::at_list::follow(&bridge, cx);
         for kind in PanelKind::ALL {
             let set = panels.clone();

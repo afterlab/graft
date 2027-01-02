@@ -1331,6 +1331,17 @@
               "type": "null"
             }
           ]
+        },
+        "writes": {
+          "description": "Output nodes: where its files go. Absent: to folders of the user, so a run that holds files does not run it.\nA place this Graft does not know reads as absent. Added in 0.1.6.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Writes"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2854,6 +2865,16 @@
         "wsl2",
         "comfy_compat",
         "unknown"
+      ]
+    },
+    "Writes": {
+      "description": "Where an output node writes ([`NodeSpec::writes`]).",
+      "oneOf": [
+        {
+          "description": "Only the session's temporary files, or nothing: a preview.",
+          "type": "string",
+          "const": "session"
+        }
       ]
     }
   }

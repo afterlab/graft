@@ -6,6 +6,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::library_art::CardArt;
+use graft_core::templates::own::Own;
 use graft_core::{EngineApi as _, ModelCardInfo, PrepareState};
 use graft_graph::GraphDoc;
 use graft_tokens as tk;
@@ -18,6 +19,7 @@ use super::first::{First, template_of};
 use super::recent::{Recent, RecentStore};
 use super::sections::Section;
 use super::templates::{Template, templates};
+use super::yours::{self, Yours};
 use crate::actions::{self, ctx};
 use crate::bridge::EngineBridge;
 use crate::editor::{MAX_GRAPH_BYTES, read_bounded};
@@ -31,6 +33,8 @@ use crate::widgets::{ButtonKind, button, with_icon};
 const FIRST: &str = "sdxl-text-to-image";
 /// About how many templates the page offers under the last workflows.
 const PICKS: usize = 8;
+/// How many of the user's own a list draws at first, and how many more at a time.
+const YOURS: usize = 60;
 
 /// What the user chose on the start screen.
 #[derive(Clone, Debug)]
@@ -48,6 +52,7 @@ pub enum StartEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum View {
     Home,
+    Yours,
     All,
     One(Section),
 }
@@ -95,6 +100,12 @@ impl Library {
 pub struct StartScreen {
     pub(super) bridge: Entity<EngineBridge>,
     pub(super) templates: Vec<Template>,
+    /// The templates of the user's own.
+    pub(super) yours: Entity<Yours>,
+    /// What the search looks through for each of them, in their order.
+    yours_words: Vec<String>,
+    /// How many of them a list draws.
+    yours_shown: usize,
     pub(super) outlines: HashMap<String, Outline>,
     pub(super) recent: Vec<Recent>,
     pub(super) store: RecentStore,
@@ -124,10 +135,18 @@ impl StartScreen {
         let recent = store.load();
         let templates = templates();
         let outlines = templates.iter().map(|t| (t.name.clone(), outline(&t.graph))).collect();
-        let subscriptions = vec![cx.observe(&bridge, |this, _, cx| this.bridge_changed(cx))];
+        let yours = yours::of(&bridge, cx);
+        let subscriptions = vec![
+            cx.observe(&bridge, |this, _, cx| this.bridge_changed(cx)),
+            cx.observe(&yours, |this, _, cx| this.yours_changed(cx)),
+        ];
+        let yours_words = yours.read(cx).list().templates.iter().map(yours::words).collect();
         Self {
             bridge,
             templates,
+            yours,
+            yours_words,
+            yours_shown: YOURS,
             outlines,
             recent,
             store,
@@ -157,8 +176,29 @@ impl StartScreen {
         self.open = true;
         self.recent = self.store.load();
         self.notice = None;
+        self.yours.update(cx, |y, cx| y.reload(cx));
         self.load(cx);
         cx.notify();
+    }
+
+    fn yours_changed(&mut self, cx: &mut Context<Self>) {
+        let (list, dir) = {
+            let yours = self.yours.read(cx);
+            (yours.list().clone(), yours.dir().map(std::path::Path::to_path_buf))
+        };
+        self.yours_words = list.templates.iter().map(yours::words).collect();
+        if let Some(dir) = dir {
+            self.faces.forget_in(&dir, cx);
+        }
+        cx.notify();
+    }
+
+    /// A new workflow from a template of the user's own.
+    pub(super) fn open_yours(&mut self, own: &Own, cx: &mut Context<Self>) {
+        match self.yours.read(cx).new_document(own, cx) {
+            Ok(graph) => cx.emit(StartEvent::Open { graph: Arc::new(graph), source: None }),
+            Err(e) => self.say(e, cx),
+        }
     }
 
     /// It goes: its pictures are let go.
@@ -199,6 +239,23 @@ impl StartScreen {
     pub fn know(&mut self, cards: Vec<ModelCardInfo>, cx: &mut Context<Self>) {
         self.library = Library::new(cards, BTreeMap::new(), &self.templates);
         cx.notify();
+    }
+
+    /// The user's own templates as a test gives them.
+    #[cfg(test)]
+    pub(super) fn know_yours(&mut self, list: graft_core::templates::own::OwnList, cx: &mut Context<Self>) {
+        self.yours.update(cx, |y, cx| y.know(list, cx));
+    }
+
+    #[cfg(test)]
+    pub(super) fn look_for(&mut self, query: &str, cx: &mut Context<Self>) {
+        self.query = query.to_owned();
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(super) fn show_yours(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.go(View::Yours, window, cx);
     }
 
     #[cfg(test)]
@@ -270,7 +327,7 @@ impl StartScreen {
         match loaded {
             Ok(graph) => {
                 let title = if graph.meta.title.is_empty() { graft_types::docfile::stem(&path).unwrap_or_else(|| "Untitled".to_owned()) } else { graph.meta.title.clone() };
-                self.recent = self.store.push(&path, &title);
+                self.push_recent(&path, &title, cx);
                 cx.emit(StartEvent::Open { graph: Arc::new(graph), source: Some(path) });
             }
             Err(e) => self.say(format!("Could not open the workflow. {}", crate::plain::trouble(&e).text), cx),
@@ -301,8 +358,15 @@ impl StartScreen {
     /// A graph file was opened or saved: put it first in the recent list.
     pub fn remember(&mut self, path: &std::path::Path, title: &str, cx: &mut Context<Self>) {
         let title = if title.is_empty() { graft_types::docfile::stem(path).unwrap_or_else(|| "Untitled".to_owned()) } else { title.to_owned() };
-        self.recent = self.store.push(path, &title);
+        self.push_recent(path, &title, cx);
         cx.notify();
+    }
+
+    /// A template that is being changed is no workflow to go on with.
+    fn push_recent(&mut self, path: &std::path::Path, title: &str, cx: &App) {
+        if !self.yours.read(cx).holds(&graft_types::docfile::canonical(path)) {
+            self.recent = self.store.push(path, title);
+        }
     }
 
     /// Workflow files went to another place: the recent list follows.
@@ -333,6 +397,7 @@ impl StartScreen {
 
     fn go(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
         self.view = view;
+        self.yours_shown = YOURS;
         self.clear_search(window, cx);
         self.follow.scroll.set_offset(Point::default());
         cx.notify();
@@ -347,12 +412,15 @@ impl StartScreen {
         self.subscriptions.push(cx.subscribe(&state, |this, state, event: &InputEvent, cx| match event {
             InputEvent::Change => {
                 this.query = state.read(cx).value().to_lowercase();
+                this.yours_shown = YOURS;
                 this.follow.scroll.set_offset(Point::default());
                 cx.notify();
             }
             // Enter takes the best match.
             InputEvent::PressEnter { .. } if !this.query.trim().is_empty() => {
-                if let Some(name) = this.found().first().map(|t| t.name.clone()) {
+                if let Some(own) = this.found_yours(cx).into_iter().next() {
+                    this.open_yours(&own, cx);
+                } else if let Some(name) = this.found().first().map(|t| t.name.clone()) {
                     this.open_template(&name, cx);
                 }
             }
@@ -383,6 +451,20 @@ impl StartScreen {
             (title != whole, !title.starts_with(&whole), !has(&title))
         });
         found
+    }
+
+    /// The same of the user's own; the newest first where nothing else tells them apart.
+    pub(super) fn found_yours(&self, cx: &App) -> Vec<Own> {
+        let words: Vec<&str> = self.query.split_whitespace().collect();
+        let has = |text: &str| words.iter().all(|w| text.contains(w));
+        let all = self.yours.read(cx).list().templates.iter().zip(&self.yours_words);
+        let mut found: Vec<&Own> = all.filter(|(_, text)| has(text)).map(|(t, _)| t).collect();
+        let whole = words.join(" ");
+        found.sort_by_key(|t| {
+            let title = t.title.to_lowercase();
+            (title != whole, !title.starts_with(&whole), !has(&title))
+        });
+        found.into_iter().cloned().collect()
     }
 
     /// Good templates to begin with: one of each section in turn, never 3D.
@@ -448,6 +530,15 @@ impl StartScreen {
                 .child(div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(n.to_string()))
                 .on_click(cx.listener(move |this, _, window, cx| this.go(View::One(s), window, cx)))
         });
+        let count = self.yours.read(cx).list().templates.len();
+        let mine = (!self.yours.read(cx).is_empty()).then(|| {
+            self.nav_row("start-yours".into(), Icon::Star, "Yours", on(View::Yours))
+                .pl(theme::px_space(tk::Space::Xl))
+                .when(!on(View::Yours), |d| d.text_color(theme::color(tk::ColorRole::Muted)))
+                .aria_label(SharedString::from(format!("Yours, {count} templates of your own")))
+                .child(div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(count.to_string()))
+                .on_click(cx.listener(|this, _, window, cx| this.go(View::Yours, window, cx)))
+        });
         let pages: Vec<_> = PageKind::ALL
             .into_iter()
             .map(|page| {
@@ -480,6 +571,7 @@ impl StartScreen {
             .border_r_1()
             .border_color(theme::color(tk::ColorRole::Divider))
             .child(self.nav_row("start-home".into(), Icon::Frame, "Start", on(View::Home)).on_click(cx.listener(|this, _, window, cx| this.go(View::Home, window, cx))))
+            .children(mine)
             .children(sections)
             .when(!pages.is_empty(), |d| d.child(rule()).children(pages))
             .child(div().flex_1().min_h(theme::px_space(tk::Space::L)))
@@ -514,12 +606,15 @@ impl StartScreen {
                 .on_click(cx.listener(move |this, _, window, cx| this.go(view, window, cx)))
         };
         let mut row = div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xs)).child(chip("Start", View::Home, cx));
+        if !self.yours.read(cx).is_empty() {
+            row = row.child(chip("Yours", View::Yours, cx));
+        }
         for (s, _) in self.sections() {
             row = row.child(chip(s.title(), View::One(s), cx));
         }
         for page in PageKind::ALL {
             let action = page.action();
-            let open = link_text("start-page", page.title(), tk::ColorRole::AccentHover);
+            let open = link_text(format!("start-page {}", page.title()), page.title(), tk::ColorRole::AccentHover);
             let open = crate::widgets::with_icon(open, page.icon(), tk::ColorRole::AccentHover);
             row = row.child(open.on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)));
         }
@@ -530,11 +625,13 @@ impl StartScreen {
         let new = self.recent.is_empty();
         let count = |n: usize| if n == 1 { "1 template".to_owned() } else { format!("{n} templates") };
         let query = self.query.trim();
+        let mine = self.yours.read(cx).list().templates.len();
         let (title, about) = match self.view {
-            _ if !query.is_empty() => ("Templates", format!("{} with “{query}”.", count(self.found().len()))),
+            _ if !query.is_empty() => ("Templates", format!("{} with “{query}”.", count(self.found().len() + self.found_yours(cx).len()))),
             View::Home if new => ("Welcome to Graft", "Pictures, video, music and speech, made on this PC.".to_owned()),
             View::Home => ("Start", "Your last workflows, and templates for new ones.".to_owned()),
-            View::All => ("Templates", format!("{}, by what they make.", count(self.templates.len()))),
+            View::Yours => ("Yours", format!("{} of your own, the newest first.", count(mine))),
+            View::All => ("Templates", format!("{}, by what they make.", count(self.templates.len() + mine))),
             View::One(s) => (s.title(), format!("{}.", count(self.templates.iter().filter(|t| Section::of(&t.tags) == s).count()))),
         };
         let search = self.search_state(window, cx);
@@ -583,6 +680,59 @@ impl StartScreen {
         grid(name, cols).children(cards)
     }
 
+    /// Cards of the user's own templates: the first `most`.
+    fn yours_cards(&self, name: &'static str, all: &[Own], most: usize, width: Pixels, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (cols, each) = columns(width, tk::start::CARD);
+        let cards: Vec<_> = all.iter().take(most).map(|t| self.yours_card(t, (cols, each), cx)).collect();
+        grid(name, cols).children(cards)
+    }
+
+    /// All of `all`, a part at a time.
+    fn yours_part(&self, all: &[Own], width: Pixels, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut parts = vec![self.yours_cards("Templates of your own", all, self.yours_shown, width, cx).into_any_element()];
+        let left = all.len().saturating_sub(self.yours_shown);
+        if left > 0 {
+            let more = button("start-more", format!("Show {} more", left.min(YOURS)), ButtonKind::Secondary, true).on_click(cx.listener(|this, _, _, cx| {
+                this.yours_shown += YOURS;
+                cx.notify();
+            }));
+            parts.push(div().flex().child(more).into_any_element());
+        }
+        parts
+    }
+
+    /// The files in the folder that are no templates, each with the reason.
+    fn broken_lines(&self, cx: &App) -> Vec<AnyElement> {
+        let list = self.yours.read(cx).list().clone();
+        let line = |b: &graft_core::templates::own::Broken| {
+            let text = SharedString::from(format!("“{}” is no template Graft can read: {}", b.title, b.why));
+            let menu = (self.yours.clone(), b.clone());
+            div()
+                .id(SharedString::from(format!("broken {}", b.title)))
+                .role(Role::Note)
+                .aria_label(text.clone())
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(icon(Icon::Warning, tk::Size::IconSmall, tk::ColorRole::Warn))
+                .child(div().min_w_0().child(text))
+                .on_mouse_down(MouseButton::Right, move |e, window, cx| {
+                    let (yours, b) = &menu;
+                    crate::popup::open(yours::file_items(yours, &b.path, &b.title), e.position, window, cx);
+                })
+                .into_any_element()
+        };
+        list.broken.iter().map(line).collect()
+    }
+
+    /// How to have templates of one's own, while there are none.
+    fn how_to_have_yours(&self, cx: &App) -> Option<AnyElement> {
+        const HOW: &str = "Your own workflows can be templates too: right-click a workflow's tab and choose Save as Template…";
+        let line = || div().id("start-how").debug_selector(|| "start-how".into()).role(Role::Note).aria_label(HOW).text_color(theme::color(tk::ColorRole::Muted)).child(HOW);
+        self.yours.read(cx).is_empty().then(|| line().into_any_element())
+    }
+
     fn home(&mut self, width: Pixels, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut parts: Vec<AnyElement> = Vec::new();
         if !self.recent.is_empty() {
@@ -595,10 +745,19 @@ impl StartScreen {
             parts.push(heading("Go on with", Some(all)).into_any_element());
             parts.push(grid("Last workflows", cols).children(cards).into_any_element());
         }
+        let list = self.yours.read(cx).list().clone();
+        if !list.templates.is_empty() {
+            let (cols, _) = columns(width, tk::start::CARD);
+            let all = link_text("start-all-yours", "All of yours", tk::ColorRole::AccentHover)
+                .on_click(cx.listener(|this, _, window, cx| this.go(View::Yours, window, cx)));
+            let most = cols.max(2);
+            parts.push(heading("Yours", (list.templates.len() > most).then_some(all)).into_any_element());
+            parts.push(self.yours_cards("Templates of your own", &list.templates, most, width, cx).into_any_element());
+        }
         if self.first_shown(cx) {
             parts.extend(self.first_picture(width, window, cx).map(IntoElement::into_any_element));
         }
-        let all = link_text("start-all", format!("All {} templates", self.templates.len()), tk::ColorRole::AccentHover)
+        let all = link_text("start-all", format!("All {} templates", self.templates.len() + list.templates.len()), tk::ColorRole::AccentHover)
             .on_click(cx.listener(|this, _, window, cx| this.go(View::All, window, cx)));
         let mut picks = self.picks(cx);
         // Whole rows.
@@ -614,13 +773,14 @@ impl StartScreen {
             parts.push(heading("Good first choices", Some(all)).into_any_element());
             parts.push(self.cards("Templates to begin with", picks, width, window, cx).into_any_element());
         }
+        parts.extend(self.how_to_have_yours(cx));
         parts
     }
 
     fn listing(&self, width: Pixels, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if !self.query.trim().is_empty() {
-            let found = self.found();
-            if found.is_empty() {
+            let (found, mine) = (self.found(), self.found_yours(cx));
+            if found.is_empty() && mine.is_empty() {
                 let clear = button("start-clear", "Clear the search", ButtonKind::Secondary, true)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.clear_search(window, cx);
@@ -634,17 +794,40 @@ impl StartScreen {
                     .child(clear);
                 return vec![none.into_any_element()];
             }
-            return vec![self.cards("Templates found", found, width, window, cx).into_any_element()];
+            let mut parts = Vec::new();
+            if !mine.is_empty() {
+                parts.push(heading("Yours", None).into_any_element());
+                parts.extend(self.yours_part(&mine, width, cx));
+            }
+            if !found.is_empty() {
+                // One heading only says something beside the other.
+                parts.extend((!mine.is_empty()).then(|| heading("From Graft", None).into_any_element()));
+                parts.push(self.cards("Templates found", found, width, window, cx).into_any_element());
+            }
+            return parts;
         }
+        let list = self.yours.read(cx).list().clone();
         let of = |s: Section| self.templates.iter().filter(move |t| Section::of(&t.tags) == s);
         match self.view {
             View::One(s) => vec![self.cards(s.title(), of(s), width, window, cx).into_any_element()],
+            View::Yours => {
+                let mut parts = self.yours_part(&list.templates, width, cx);
+                parts.extend(self.broken_lines(cx));
+                parts.extend(self.how_to_have_yours(cx));
+                parts
+            }
             _ => {
                 let mut parts = Vec::new();
+                if !self.yours.read(cx).is_empty() {
+                    parts.push(heading("Yours", None).into_any_element());
+                    parts.extend(self.yours_part(&list.templates, width, cx));
+                    parts.extend(self.broken_lines(cx));
+                }
                 for (s, _) in self.sections() {
                     parts.push(heading(s.title(), None).into_any_element());
                     parts.push(self.cards(s.title(), of(s), width, window, cx).into_any_element());
                 }
+                parts.extend(self.how_to_have_yours(cx));
                 parts
             }
         }

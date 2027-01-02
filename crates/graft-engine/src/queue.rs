@@ -23,6 +23,18 @@ use std::{
 use tokio::sync::oneshot;
 
 fn set_status(inner: &Inner, state: &JobState, status: JobStatus) {
+    {
+        let mut ran = crate::lock(&state.ran);
+        match status {
+            JobStatus::Running => ran.0 = Some(Instant::now()),
+            JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled => {
+                ran.1 = ran.0.map(|began| began.elapsed().as_millis() as u64);
+                drop(ran);
+                inner.batches.ended(state, status);
+            }
+            _ => {}
+        }
+    }
     crate::lock(&state.snap).status = status;
     // Kept also while nobody waits for the job yet: who asks later sees how it ended.
     state.status.send_replace(status);
@@ -164,7 +176,9 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             }
         }
         // Committed now, so the next job compiled (possibly before this one starts) sees them.
+        // A run that holds something is a test: the next real run draws the same seeds as without it.
         if !plan.seeds_given
+            && spec.holding.is_none()
             && let Some(seeds) = crate::lock(&inner.seeds).clone()
         {
             seeds.commit(&plan.graph_id, &plan.seeds);
@@ -188,6 +202,8 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             input_dir: spec.input_dir,
             outputs_dir: spec.outputs_dir,
             doc: spec.doc,
+            holding: spec.holding,
+            shown: spec.shown,
         };
         tokio::spawn(start_job(inner.clone(), state, plan, bits, seq, turn));
     }
@@ -253,6 +269,8 @@ pub(crate) struct Bits {
     input_dir: Option<std::path::PathBuf>,
     outputs_dir: Option<std::path::PathBuf>,
     doc: Option<String>,
+    holding: crate::Holding,
+    shown: BTreeMap<String, (String, String)>,
 }
 
 fn walk<'a>(
@@ -270,7 +288,7 @@ fn walk<'a>(
 }
 
 /// The manifest as far as it is known at the start: resolved graph, seeds, models, plugins.
-fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
+fn initial_manifest(inner: &Inner, plan: &Plan, state: &JobState) -> RunManifest {
     let mut all = Vec::new();
     walk(&plan.nodes, &plan.regions, &mut all);
     let mut models: Vec<ModelRef> = Vec::new();
@@ -307,11 +325,12 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
     RunManifest {
         format: MANIFEST_FORMAT.into(),
         version: MANIFEST_VERSION,
-        job: job.0.clone(),
+        job: state.id.0.clone(),
         created: graft_types::fs_util::rfc3339_now(),
         app: AppInfo::current(),
         graph: serde_json::to_value(&plan.resolved).unwrap_or_default(),
         seeds: plan.seeds.iter().map(|(k, v)| (k.0.clone(), *v)).collect(),
+        values: crate::lock(&state.snap).values.clone(),
         models,
         plugins: plugins.into_values().collect(),
         assets,
@@ -332,7 +351,7 @@ async fn run_job(
     slot: Option<Slot>,
 ) {
     set_status(&inner, &state, JobStatus::Running);
-    let manifest = initial_manifest(&inner, &plan, &state.id);
+    let manifest = initial_manifest(&inner, &plan, &state);
     let banks = {
         let src = graft_std::BankSource::new(inner.config.wildcard_dirs.clone())
             .with_document(&plan.resolved.banks);
@@ -349,6 +368,9 @@ async fn run_job(
         input_dir: bits.input_dir,
         outputs_dir: bits.outputs_dir.unwrap_or_else(|| inner.outputs_dir()),
         doc: bits.doc,
+        holding: bits.holding,
+        shown: bits.shown,
+        beside: inner.records.beside(),
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         names: graft_graph::assets::known(&plan.resolved.assets),
         said: Mutex::default(),
@@ -376,9 +398,13 @@ async fn run_job(
             nodes,
             regions,
             outputs: outs,
+            given: Vec::new(),
         }),
     );
     let result = root.run_body().await;
+    for path in job.unread(&root.body) {
+        job.not_run(&path, "nothing that ran reads it".into());
+    }
     let background: Vec<_> = std::mem::take(&mut *crate::lock(&job.background));
     for t in background {
         let _ = t.await;
@@ -443,6 +469,7 @@ async fn run_job(
     {
         let mut s = crate::lock(&state.snap);
         s.outputs = records.clone();
+        job.holding.targets_first(&mut s.held);
         s.current = None;
         s.eta_ms = None;
     }

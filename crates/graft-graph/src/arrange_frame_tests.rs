@@ -712,3 +712,28 @@ fn a_stage_named_like_an_empty_frame_gets_it() {
     let color = |id: &str| l.frames[&FrameId::new(id)].color.as_str().to_owned();
     assert_eq!(color("f_character_and_scene"), "label2");
 }
+
+/// A node without a place is drawn right of the others: the frame goes round it there, not round what stands at the origin.
+#[test]
+fn a_frame_goes_round_a_node_that_has_no_place() {
+    let mut d = framed();
+    let l = d.scope_layout_mut(&Scope::Root);
+    l.nodes.remove(&NodeId::new("save"));
+    l.nodes.remove(&NodeId::new("seed"));
+    l.frames.clear();
+    let (after, t) = tidied(
+        &d,
+        &act(json!({"do": "add", "title": "Mine", "nodes": ["save"]})),
+    );
+    assert_eq!(frames(&after), [row("f_group_mine", "Mine", "save")]);
+    assert_eq!(seen(&after).issues, []);
+    assert_eq!(t.moved, [], "it stays where it was drawn");
+    let l = after.scope_layout(&Scope::Root).unwrap();
+    let at = |id: &str| l.nodes[&NodeId::new(id)].pos;
+    // The column of the canvas: right of the last card (decode, 275 wide, at 1350), from the top.
+    assert!(at("save")[0] > 1350.0 + 275.0 && at("save")[1] == 0.0);
+    assert!(
+        !l.nodes.contains_key(&NodeId::new("seed")),
+        "nobody asked about it"
+    );
+}

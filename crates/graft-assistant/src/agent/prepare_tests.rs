@@ -247,3 +247,46 @@ async fn stop_after_the_answer_leaves_the_download_alone_and_cancel_ends_it() {
         .await;
     assert_eq!(cancelled.unwrap().state, PrepareState::Cancelled);
 }
+
+/// A message while a model downloads is read at once, and the download goes on to its end.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_goes_on_while_a_message_is_read() {
+    let get = Step::call(
+        "download_models",
+        json!({"plugin": "test.pack", "model": "vae"}),
+    );
+    let (app, talk, gate) = app("steer-get", vec![get, Step::say("It is on its way.")]).await;
+    talk.send("Get the VAE".into());
+    let s = until(&talk, "the question", |s| {
+        matches!(s.state, State::Question(_))
+    })
+    .await;
+    let State::Question(q) = s.state else {
+        unreachable!()
+    };
+    // While it asks, the message waits for the answer.
+    talk.steer("how large is it?".into());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(matches!(talk.snapshot().state, State::Question(_)));
+    talk.answer(&q.id, true, false);
+    let s = ended(&talk).await;
+    assert_eq!(text(&s), "It is on its way.");
+    let used = tools(&s)[0];
+    assert!(
+        used.state == ToolState::Done && used.result.starts_with("The download of vae goes on"),
+        "{used:?}"
+    );
+    assert!(last(&s).said().all(|s| s.is_read()));
+    *lock(&gate.0) = true;
+    gate.1.notify_all();
+    let began = std::time::Instant::now();
+    let here = || {
+        let all = app.engine.models().declared();
+        let vae = all.into_iter().find(|d| d.model.id == "vae").unwrap();
+        app.engine.models().installed(&vae).is_some()
+    };
+    while !here() {
+        assert!(began.elapsed().as_secs() < 20, "it never came");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}

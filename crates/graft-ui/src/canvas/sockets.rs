@@ -15,7 +15,7 @@ use super::labels::plural;
 use super::model::{RowEdit, Side, Socket};
 use super::project::{ADD_SOCKET, INPUTS_ID, OUTPUTS_ID, is_fixed};
 use super::view::CanvasView;
-use crate::dialog::{Dialog, Held};
+use crate::dialog::{self, Ask, Dialog};
 
 /// The types a socket can be given before anything is wired to it, as they are written in a document.
 pub(super) const TYPES: [&str; 14] = ["String", "Int", "Float", "Bool", "Seed", "Image", "Mask", "Video", "Audio", "Latent<A>", "Model<A>", "Conditioning<A>", "Clip<A>", "Vae<A>"];
@@ -58,14 +58,6 @@ pub(super) struct ChoicePort {
     pub label: String,
     /// The node cannot run without it: the menu lists it first.
     pub needed: bool,
-}
-
-/// A removal that waits for an answer, because wires would go with it.
-pub(super) struct Question {
-    title: String,
-    pub losses: Vec<String>,
-    socket: SubSocket,
-    held: Held,
 }
 
 /// A dialog over the canvas: the keys of the canvas rest while it is open.
@@ -323,37 +315,17 @@ impl CanvasView {
         let side = if socket.input { "input" } else { "output" };
         let title = format!("Remove the {side} {}?", socket_label(&doc, &socket.sg, socket.input, &socket.name));
         self.log(format_args!("question \"{title}\" {}", losses.join("; ")));
-        self.question = Some(Question { title, losses, socket, held: Held::new(window, cx) });
-        cx.notify();
-    }
-
-    /// The answer to the question; false when none was open.
-    pub(super) fn answer(&mut self, remove: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(q) = self.question.take() else { return false };
-        window.focus(&self.focus, cx);
-        if remove {
-            self.change_socket(&q.socket.sg, SocketEdit::Remove { input: q.socket.input, name: q.socket.name }, Vec::new(), cx);
-        }
-        cx.notify();
-        true
-    }
-
-    pub(super) fn question_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let q = self.question.as_ref()?;
         // A subgraph used in many places: the first few by name, the rest by count.
         const NAMED: usize = 8;
-        let more = q.losses.len().saturating_sub(NAMED);
+        let more = losses.len().saturating_sub(NAMED);
         let more = (more > 0).then(|| format!("and {}", plural(more, "more place")));
-        let dialog = Dialog::new("socket-question", q.title.clone(), &q.held)
-            .children(q.losses.iter().take(NAMED).cloned().chain(more).map(|l| div().child(l)))
-            .text("Undo brings the socket and its wires back.")
-            .cancel("Cancel", cx.listener(|this, _: &(), window, cx| {
-                this.answer(false, window, cx);
-            }))
-            .main("Remove", true, cx.listener(|this, _: &(), window, cx| {
-                this.answer(true, window, cx);
-            }));
-        Some(over_canvas(dialog))
+        let ask = Ask::new(title, "Remove");
+        let ask = losses.into_iter().take(NAMED).chain(more).fold(ask, |ask, line| ask.text(line));
+        let canvas = cx.entity();
+        // A socket that went meanwhile is not removed twice: the canvas says so.
+        dialog::confirm(ask.text("Undo brings the socket and its wires back."), window, cx, move |_, cx| {
+            canvas.update(cx, |this, cx| this.change_socket(&socket.sg, edit, Vec::new(), cx));
+        });
     }
 
     pub(super) fn move_socket(&mut self, socket: &SubSocket, by: i32, cx: &mut Context<Self>) {

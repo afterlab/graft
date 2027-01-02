@@ -2,13 +2,13 @@
 //! Mouse and keyboard: arrows, pages, Home and End move the highlight, Enter takes the row, Delete asks to remove a
 //! model.
 
+use crate::tip::Tooltip;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{
     Delete, Enter, Escape, Input, MoveDown, MoveEnd, MoveHome, MoveLeft, MovePageDown, MovePageUp,
     MoveRight, MoveUp,
 };
 use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::models::Fit;
@@ -196,6 +196,7 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
     let (leave, chosen) = (cx.entity(), cx.entity());
     let panel_box = div()
         .id("assistant-picker")
+        .child(crate::tip::modal("assistant-picker-mark"))
         .role(Role::ListBox)
         .aria_label("Models")
         .occlude()
@@ -221,8 +222,10 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
                 .capture_action(move |_: &MoveLeft, _, cx| left(false, cx));
             b.capture_action(move |_: &MoveHome, _, cx| first(cx))
                 .capture_action(move |_: &MoveEnd, _, cx| last(cx))
-                .capture_action(move |_: &Delete, _, cx| {
-                    delete.update(cx, |h, cx| h.ask_remove_at(now_delete.as_deref(), cx));
+                .capture_action(move |_: &Delete, window, cx| {
+                    delete.update(cx, |h, cx| {
+                        h.ask_remove_at(now_delete.as_deref(), window, cx)
+                    });
                     cx.stop_propagation();
                 })
         })
@@ -238,15 +241,8 @@ fn picker(panel: &AssistantPanel, window: &Window, cx: &mut Cx) -> AnyElement {
         })
         .capture_action(move |_: &Escape, window, cx| {
             cx.stop_propagation();
-            // First the question whether to remove a model, then the picker.
-            let asked = escape.update(cx, |h, cx| {
-                cx.notify();
-                h.confirm.take().is_some()
-            });
-            if !asked {
-                escape.update(cx, |h, cx| h.close_picker(cx));
-                leave.update(cx, |p, cx| p.focus_box(window, cx));
-            }
+            escape.update(cx, |h, cx| h.close_picker(cx));
+            leave.update(cx, |p, cx| p.focus_box(window, cx));
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_scroll(|_, _, cx| cx.stop_propagation())
@@ -480,7 +476,6 @@ fn row(
         _ => None,
     };
     let dl = id.as_deref().map_or(Dl::Idle, |id| state.dl(id, cx));
-    let asking = id.is_some() && state.confirm.as_deref() == id.as_deref();
     let button = |name: &'static str, glyph: Icon, label: &'static str| {
         transcript::press((name, ix), glyph, label)
     };
@@ -538,15 +533,12 @@ fn row(
             );
         }
         // On the row of the highlight only: a list of bins says nothing.
-        (Dl::Idle, false) if id.is_some() && !asking => {
+        (Dl::Idle, false) if id.is_some() => {
             let ask = {
-                let (hub, id) = (hub.clone(), id.clone().unwrap_or_default());
-                move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                let (hub, item) = (hub.clone(), item.clone());
+                move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
                     cx.stop_propagation();
-                    hub.update(cx, |h, cx| {
-                        h.confirm = Some(id.clone());
-                        cx.notify();
-                    });
+                    hub.update(cx, |h, cx| h.ask_remove(&item, window, cx));
                 }
             };
             let bin = button("pick-remove", Icon::Trash, "Delete").on_click(ask);
@@ -615,7 +607,7 @@ fn row(
         }
         _ => None,
     };
-    let mut body = div()
+    let body = div()
         .flex_1()
         .min_w_0()
         .flex()
@@ -668,12 +660,9 @@ fn row(
                     ),
                 )
         }));
-    if asking {
-        body = body.child(removal(hub, state, item, ix, cx));
-    }
     let runs = item.runs();
     // One that is not here is downloaded with its button, never by a press beside it.
-    let clickable = runs && !asking && !away && matches!(dl, Dl::Idle);
+    let clickable = runs && !away && matches!(dl, Dl::Idle);
     let mut spoken = vec![item.title.clone()];
     spoken.extend(fit);
     if item.current {
@@ -690,9 +679,7 @@ fn row(
         .aria_label(spoken.join(", "))
         .when(clickable, |r| r.cursor_pointer())
         .when(!runs, |r| r.opacity(tk::DIM_OPACITY))
-        .when(!asking, |r| {
-            r.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-        })
+        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
         .child(div().pt(theme::px_space(tk::Space::Xxs)).child(lead))
         .child(body)
         .child(
@@ -713,44 +700,4 @@ fn row(
             }
         })
         .into_any_element()
-}
-
-/// "Move … to the trash?" inside the row; the model in use is unloaded first, by the same button.
-fn removal(hub: &Entity<Hub>, state: &Hub, item: &Item, ix: usize, cx: &App) -> Div {
-    let Pick::Listed(id) = &item.pick else {
-        return div();
-    };
-    let _ = (state, cx);
-    let (yes, no) = (hub.clone(), hub.clone());
-    let id = id.clone();
-    let (say, yes_label) = list::removal(item);
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme::px_space(tk::Space::Xs))
-        .pt(theme::px_space(tk::Space::Xs))
-        .child(small(say, tk::ColorRole::Foreground))
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(theme::px_space(tk::Space::Xs))
-                .child(
-                    transcript::words(("pick-trash-yes", ix), yes_label).on_click(
-                        move |_, _, cx| {
-                            cx.stop_propagation();
-                            yes.update(cx, |h, cx| h.remove(&id, cx));
-                        },
-                    ),
-                )
-                .child(transcript::words(("pick-trash-no", ix), "Cancel").on_click(
-                    move |_, _, cx| {
-                        cx.stop_propagation();
-                        no.update(cx, |h, cx| {
-                            h.confirm = None;
-                            cx.notify();
-                        });
-                    },
-                )),
-        )
 }

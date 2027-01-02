@@ -32,6 +32,7 @@ impl Out {
             hint: None,
             fix: None,
             download: None,
+            id: None,
         });
         self.0.last_mut().expect("just pushed")
     }
@@ -71,11 +72,8 @@ fn fix(label: String, op: EditOp) -> Transaction {
     }
 }
 
-pub(crate) fn validate(
-    doc: &GraphDoc,
-    specs: &dyn SpecSource,
-    models: &dyn ModelTypes,
-) -> Diagnostics {
+/// The problems of a document that needs no session: ids, types, values and models, not what only a run or the disk shows.
+pub fn validate(doc: &GraphDoc, specs: &dyn SpecSource, models: &dyn ModelTypes) -> Diagnostics {
     let typer = Typer::new(doc, specs, models);
     let mut out = Out(Vec::new());
     for scope in doc.scopes() {
@@ -115,6 +113,7 @@ pub(crate) fn validate(
     check_interface(&mut out, &typer);
     let mut diagnostics = Diagnostics(out.0);
     diagnostics.label_ports(doc, specs);
+    diagnostics.give_ids(doc);
     diagnostics
 }
 
@@ -134,6 +133,7 @@ pub(crate) fn problems_of(
     }
     let mut diagnostics = Diagnostics(out.0);
     diagnostics.label_ports(typer.doc, specs);
+    diagnostics.give_ids(typer.doc);
     diagnostics.0
 }
 

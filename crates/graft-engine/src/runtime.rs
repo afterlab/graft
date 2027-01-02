@@ -58,6 +58,9 @@ pub struct RuntimeConfig {
     pub results: ResultLimits,
     /// The effects ledger (JSON lines).
     pub ledger_path: PathBuf,
+    /// What made each output (`records`), and whether that is also written beside each output.
+    pub records_dir: PathBuf,
+    pub details_file: bool,
     pub run_order: RunOrder,
     /// How long a step of the assistant that waited for a job has the worker before the next job.
     pub step_share: Duration,
@@ -79,6 +82,8 @@ impl RuntimeConfig {
             wildcard_dirs: Vec::new(),
             results: ResultLimits::for_ram(crate::limits::machine_ram()),
             ledger_path: data_dir.join("effects-ledger.jsonl"),
+            records_dir: data_dir.join("output-records"),
+            details_file: false,
             run_order: RunOrder::Scored,
             step_share: Duration::from_secs(20),
         }
@@ -103,6 +108,14 @@ pub struct JobSpec {
     pub doc: Option<String>,
     /// Temporary files its graph names, which stay until it has ended.
     pub files: Vec<PathBuf>,
+    /// What it must not do.
+    pub holding: crate::Holding,
+    /// The agent that began it; none: the user.
+    pub by: Option<String>,
+    /// The values it was given in place of those of the workflow; its plan has them in it.
+    pub values: BTreeMap<String, serde_json::Value>,
+    /// Nodes that were added to preview a port, by their paths: what they make is recorded for that node and port.
+    pub shown: BTreeMap<String, (String, String)>,
 }
 
 #[derive(
@@ -157,6 +170,7 @@ pub(crate) struct Inner {
     /// How the last run failed, until one ends well.
     pub last_failure: Mutex<Option<crate::fault::Failure>>,
     pub ledger: EffectsLedger,
+    pub records: Arc<crate::Records>,
     /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
     pub saved: crate::exec::saved::SavedOutputs,
     pub gpu: Arc<Semaphore>,
@@ -169,6 +183,9 @@ pub(crate) struct Inner {
     ended: Mutex<VecDeque<JobId>>,
     /// Those of them that have a manifest, oldest first.
     with_manifest: Mutex<VecDeque<JobId>>,
+    /// Those of them whose log is kept, oldest first.
+    pub with_log: Mutex<VecDeque<JobId>>,
+    pub batches: crate::runs::Batches,
     /// What nodes warned about when they made a result this session: said again when it comes from the cache.
     pub warned: Mutex<HashMap<graft_compile::CacheKey, Vec<String>>>,
     pub queue: Mutex<Vec<Queued>>,
@@ -192,6 +209,7 @@ impl Inner {
     }
 
     pub fn log(&self, level: &str, source: &str, message: String) {
+        self.log_of_worker(source, &message);
         self.events.send(RunEvent::Log {
             level: level.into(),
             source: source.into(),
@@ -262,6 +280,7 @@ impl Inner {
     /// manifest until two hundred have.
     pub(crate) fn retire(&self, state: &JobState) {
         crate::lock(&state.started).clear();
+        self.keep_log(state);
         let mut ended = crate::lock(&self.ended);
         ended.push_back(state.id.clone());
         let mut jobs = crate::lock(&self.jobs);
@@ -439,6 +458,10 @@ impl Runtime {
             asked_pause: Mutex::default(),
             last_failure: Mutex::default(),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
+            records: Arc::new(crate::Records::open(
+                config.records_dir.clone(),
+                config.details_file,
+            )),
             saved: crate::exec::saved::SavedOutputs::open(
                 config.cache_dir.join("saved-outputs.jsonl"),
             ),
@@ -454,6 +477,8 @@ impl Runtime {
             jobs: Mutex::default(),
             ended: Mutex::default(),
             with_manifest: Mutex::default(),
+            with_log: Mutex::default(),
+            batches: Default::default(),
             warned: Mutex::default(),
             queue: Mutex::default(),
             queue_wake: Notify::new(),
@@ -487,6 +512,11 @@ impl Runtime {
     /// Where jobs outside a project save their files.
     pub fn outputs_dir(&self) -> PathBuf {
         self.inner.outputs_dir()
+    }
+
+    /// The folder of this session: its previews, and the files nodes hand on.
+    pub fn session_dir(&self) -> &std::path::Path {
+        &self.inner.config.temp_dir
     }
 
     /// Jobs that start from now on save there.
@@ -600,6 +630,10 @@ impl Runtime {
         let job_batch = job.batch.clone();
         let mut state = JobState::new(id.clone(), job.title.clone(), job.priority);
         state.batch = job.batch.as_ref().map(|b| b.first.clone());
+        state.place.clone_from(&job.batch);
+        state.by.clone_from(&job.by);
+        crate::lock(&state.snap).values.clone_from(&job.values);
+        self.inner.batches.joined(&state);
         let state = Arc::new(state);
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
         let files = job.files.iter().map(PathBuf::as_path);
@@ -704,6 +738,25 @@ impl Runtime {
         crate::lock(&self.inner.jobs)
             .get(job)
             .and_then(|s| crate::lock(&s.manifest).clone())
+    }
+
+    /// What made each output (`crate::records::details`).
+    pub fn records(&self) -> &Arc<crate::Records> {
+        &self.inner.records
+    }
+
+    /// Manifests that lay beside outputs are in the records now: the finished jobs name those.
+    pub fn details_taken_in(&self) {
+        let jobs: Vec<_> = crate::lock(&self.inner.jobs).values().cloned().collect();
+        for job in jobs {
+            for o in &mut crate::lock(&job.snap).outputs {
+                if !o.manifest.exists()
+                    && let Some(plain) = self.inner.records.plain_of(&o.path)
+                {
+                    o.manifest = crate::records::present(&plain);
+                }
+            }
+        }
     }
 
     pub fn ledger(&self) -> Vec<LedgerEntry> {

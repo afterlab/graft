@@ -300,7 +300,7 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
         .cursor_pointer()
         .hover(|s| s.border_color(theme::color(ColorRole::BorderHover)))
         .child(icon_rem(Icon::Edit, Size::IconSmall, if open { ColorRole::Accent } else { ColorRole::Muted }))
-        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+        .tooltip(move |window, cx| crate::tip::Tooltip::new(tip).build(window, cx))
         .on_mouse_down(MouseButton::Left, move |e, window, cx| {
             act(RowAct::Region(key, RegionAct::Open(e.position)), window, cx);
             cx.stop_propagation();
@@ -1010,6 +1010,7 @@ fn panel(view: View, act: Act) -> AnyElement {
         .border_1()
         .border_color(theme::color(ColorRole::Border))
         .shadow_lg()
+        .child(crate::tip::popover("bbox-mark"))
         .child(header)
         .child(frame(view, &act))
         .child(tools)

@@ -5,12 +5,18 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
-pub(crate) const IPC_VERSION: (u16, u16) = (1, 2);
+pub(crate) const IPC_VERSION: (u16, u16) = (1, 3);
 /// The minor since which `asset_call`, `asset_report` and the event `assets_changed` exist: an older side cannot read them.
 pub(crate) const ASSETS_SINCE: u16 = 2;
 /// The minor since which `storage`, `clear_storage`, `queue`, `list_outputs`, `mark_outputs` and the events `storage` and
 /// `outputs_marked` exist: an older side cannot read them.
 pub(crate) const STORAGE_SINCE: u16 = 2;
+/// The minor since which a run can hold requests and files, and `check`, `read_graph`, `describe_subgraph`, `changes_since`,
+/// `preview_edit`, `edit_changes`, `undo_edit`, `find_models`, `import_model`, `details_files`,
+/// `find_results`, `list_runs`, `control_runs`, `run_log`, `memory`, `open_workflow`, `copy_document`, `compare_document`,
+/// `list_workflows`, `put_away`, runs with other values or a port as their target, two edits of subgraphs, and the questions
+/// that came with them exist: an older side cannot read them, or would leave out a part without a word.
+pub(crate) const PARTS_SINCE: u16 = 3;
 
 /// Largest frame either side accepts after the handshake.
 pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;
@@ -141,6 +147,9 @@ pub(crate) enum ApiCall {
     ClearStorage {
         part: StoragePart,
     },
+    DetailsFiles {
+        set: Option<bool>,
+    },
     Queue {
         action: QueueAction,
         origin: graph::Origin,
@@ -250,6 +259,83 @@ pub(crate) enum ApiCall {
     AssetCall {
         asset: Box<types::AssetCall>,
     },
+    Check {
+        req: CheckRequest,
+    },
+    ReadGraph {
+        doc: DocId,
+        query: graph::GraphQuery,
+    },
+    DescribeSubgraph {
+        doc: DocId,
+        id: String,
+    },
+    ChangesSince {
+        doc: DocId,
+        since: graph::Revision,
+    },
+    PreviewEdit {
+        doc: DocId,
+        tx: graph::Transaction,
+        base: Option<graph::Revision>,
+        origin: graph::Origin,
+    },
+    EditChanges {
+        doc: DocId,
+        edit: String,
+    },
+    UndoEdit {
+        doc: DocId,
+        edit: String,
+        base: Option<graph::Revision>,
+        origin: graph::Origin,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        turn: Option<graph::CoalesceKey>,
+        preview: bool,
+    },
+    FindModels {
+        req: ModelFind,
+    },
+    ImportModel {
+        req: graft_core::ImportModel,
+    },
+    FindResults {
+        req: ResultFind,
+    },
+    ListRuns {
+        q: RunQuery,
+    },
+    ControlRuns {
+        req: RunsControl,
+    },
+    RunLog {
+        job: JobId,
+        lines: u32,
+    },
+    Memory {
+        req: MemoryAsk,
+    },
+    OpenWorkflow {
+        path: PathBuf,
+    },
+    CopyDocument {
+        doc: DocId,
+    },
+    CompareDocument {
+        doc: DocId,
+        with: CompareWith,
+    },
+    ListWorkflows,
+    PutAway {
+        doc: DocId,
+    },
+}
+
+/// Whether an edit has an op that came with 1.3.
+fn has_new_ops(tx: &graph::Transaction) -> bool {
+    use graph::EditOp::{ChangeSockets, CopySubgraph};
+    let new = |op: &graph::EditOp| matches!(op, CopySubgraph { .. } | ChangeSockets { .. });
+    tx.ops.iter().any(new)
 }
 
 impl ApiCall {
@@ -275,6 +361,7 @@ impl ApiCall {
             Self::MarkOutputs { .. } => "mark_outputs",
             Self::Storage => "storage",
             Self::ClearStorage { .. } => "clear_storage",
+            Self::DetailsFiles { .. } => "details_files",
             Self::Queue { .. } => "queue",
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
@@ -312,7 +399,84 @@ impl ApiCall {
             Self::CardViews { .. } => "card_views",
             Self::AssetReport { .. } => "asset_report",
             Self::AssetCall { .. } => "asset_call",
+            Self::Check { .. } => "check",
+            Self::ReadGraph { .. } => "read_graph",
+            Self::DescribeSubgraph { .. } => "describe_subgraph",
+            Self::ChangesSince { .. } => "changes_since",
+            Self::PreviewEdit { .. } => "preview_edit",
+            Self::EditChanges { .. } => "edit_changes",
+            Self::UndoEdit { .. } => "undo_edit",
+            Self::FindModels { .. } => "find_models",
+            Self::ImportModel { .. } => "import_model",
+            Self::FindResults { .. } => "find_results",
+            Self::ListRuns { .. } => "list_runs",
+            Self::ControlRuns { .. } => "control_runs",
+            Self::RunLog { .. } => "run_log",
+            Self::Memory { .. } => "memory",
+            Self::OpenWorkflow { .. } => "open_workflow",
+            Self::CopyDocument { .. } => "copy_document",
+            Self::CompareDocument { .. } => "compare_document",
+            Self::ListWorkflows => "list_workflows",
+            Self::PutAway { .. } => "put_away",
         }
+    }
+
+    /// The protocol minor the other side must have: with a lower one it cannot read the call, or would leave out a part
+    /// of it without a word.
+    pub(crate) fn since(&self) -> u16 {
+        match self {
+            Self::AssetReport { .. } | Self::AssetCall { .. } => ASSETS_SINCE,
+            Self::ListOutputs { q } if q.query.is_some() || q.offset > 0 => PARTS_SINCE,
+            Self::ListOutputs { .. }
+            | Self::MarkOutputs { .. }
+            | Self::Storage
+            | Self::ClearStorage { .. }
+            | Self::Queue { .. } => STORAGE_SINCE,
+            Self::Run { req }
+                if !req.hold.is_none() || !req.values.is_none() || req.targets.has_ports() =>
+            {
+                PARTS_SINCE
+            }
+            Self::EditGraph { tx, .. } if has_new_ops(tx) => PARTS_SINCE,
+            Self::Check { .. }
+            | Self::ReadGraph { .. }
+            | Self::DescribeSubgraph { .. }
+            | Self::ChangesSince { .. }
+            | Self::PreviewEdit { .. }
+            | Self::EditChanges { .. }
+            | Self::UndoEdit { .. }
+            | Self::FindModels { .. }
+            | Self::ImportModel { .. }
+            | Self::FindResults { .. }
+            | Self::ListRuns { .. }
+            | Self::ControlRuns { .. }
+            | Self::RunLog { .. }
+            | Self::Memory { .. }
+            | Self::OpenWorkflow { .. }
+            | Self::CopyDocument { .. }
+            | Self::CompareDocument { .. }
+            | Self::ListWorkflows
+            | Self::PutAway { .. }
+            | Self::DetailsFiles { .. } => PARTS_SINCE,
+            _ => 0,
+        }
+    }
+
+    /// Whether it queues runs: a Graft that hands over takes none.
+    pub(crate) fn starts_runs(&self) -> bool {
+        match self {
+            Self::Run { .. } => true,
+            Self::ControlRuns { req } => req.action == RunsAction::Retry,
+            _ => false,
+        }
+    }
+
+    /// Whether it may wait for the user's answer: it ends, with its question, when its caller gives it up.
+    pub(crate) fn may_ask(&self) -> bool {
+        matches!(
+            self,
+            Self::Run { .. } | Self::ControlRuns { .. } | Self::Memory { .. }
+        )
     }
 }
 
@@ -354,6 +518,7 @@ pub(crate) async fn call_engine(
         ApiCall::MarkOutputs { paths, mark } => value(engine.mark_outputs(paths, mark).await?),
         ApiCall::Storage => value(engine.storage().await?),
         ApiCall::ClearStorage { part } => value(engine.clear_storage(part).await?),
+        ApiCall::DetailsFiles { set } => value(engine.details_files(set).await?),
         ApiCall::Queue { action, origin } => value(engine.queue(action, origin).await?),
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
@@ -404,6 +569,41 @@ pub(crate) async fn call_engine(
         ApiCall::CardViews { doc } => value(engine.card_views(doc).await?),
         ApiCall::AssetReport { req } => value(engine.asset_report(req).await?),
         ApiCall::AssetCall { asset } => value(engine.asset_call(*asset).await?),
+        ApiCall::Check { req } => value(engine.check(req).await?),
+        ApiCall::ReadGraph { doc, query } => value(engine.read_graph(doc, query).await?),
+        ApiCall::DescribeSubgraph { doc, id } => value(engine.describe_subgraph(doc, id).await?),
+        ApiCall::ChangesSince { doc, since } => value(engine.changes_since(doc, since).await?),
+        ApiCall::PreviewEdit {
+            doc,
+            tx,
+            base,
+            origin,
+        } => value(engine.preview_edit(doc, tx, base, origin).await?),
+        ApiCall::EditChanges { doc, edit } => value(engine.edit_changes(doc, edit).await?),
+        ApiCall::UndoEdit {
+            doc,
+            edit,
+            base,
+            origin,
+            turn,
+            preview,
+        } => value(
+            engine
+                .undo_edit(doc, edit, base, origin, turn, preview)
+                .await?,
+        ),
+        ApiCall::FindModels { req } => value(engine.find_models(req).await?),
+        ApiCall::ImportModel { req } => value(engine.import_model(req).await?),
+        ApiCall::FindResults { req } => value(engine.find_results(req).await?),
+        ApiCall::ListRuns { q } => value(engine.list_runs(q).await?),
+        ApiCall::ControlRuns { req } => value(engine.control_runs(req).await?),
+        ApiCall::RunLog { job, lines } => value(engine.run_log(job, lines).await?),
+        ApiCall::Memory { req } => value(engine.memory(req).await?),
+        ApiCall::OpenWorkflow { path } => value(engine.open_workflow(path).await?),
+        ApiCall::CopyDocument { doc } => value(engine.copy_document(doc).await?),
+        ApiCall::CompareDocument { doc, with } => value(engine.compare_document(doc, with).await?),
+        ApiCall::ListWorkflows => value(engine.list_workflows().await?),
+        ApiCall::PutAway { doc } => value(engine.put_away(doc).await?),
     }
 }
 

@@ -258,6 +258,20 @@ pub struct Execute {
     /// Side-effect nodes only.
     #[serde(default)]
     pub effect: Option<EffectCtx>,
+    /// The run holds something: the worker stops what the node does against it. Added in 0.1.6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<HoldCtx>,
+}
+
+/// What a node may not do, whatever it declares: it then fails with `held`.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct HoldCtx {
+    /// No connection to another program or computer.
+    pub requests: bool,
+    /// No file outside the session's folder, the worker's cache folder and the temporary folder.
+    pub files: bool,
+    /// A node of Graft's own: it may start the programs Graft works with (ffmpeg). Any other may start none.
+    pub own: bool,
 }
 
 /// Runs a function of a plugin that no node is behind (a step of the assistant). It gets the context a node gets and
@@ -452,6 +466,8 @@ pub enum ErrorKind {
     WorkerCrashed,
     Protocol,
     Internal,
+    // It did what the run holds (`HoldCtx`), and was stopped.
+    Held,
     #[serde(other)]
     Unknown,
 }

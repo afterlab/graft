@@ -39,11 +39,13 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 
 | Area | Tools |
 |---|---|
-| Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints) |
-| Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `list_templates` and `open_template` (the workflows Graft ships with), `get_graph`, `edit_graph`, `tidy_workflow` (move nodes, lay out by stage with a frame per named stage, work on frames, name the tab), `view_workflow` (a picture of the canvas), `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
-| Running | `run` (`count`: 1 to 9999 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `queue` (how many run and wait; pause and resume, except a pause you made yourself: only you end that one), `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests), `list_outputs` and `mark_outputs` (every saved result, newest first, and the Keep and Reject marks of the Outputs panel: an agent can sort a night's results for you, but only you delete them) |
+| Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints; a subgraph of the document with its calls) |
+| Documents | `list_documents` (the open tabs, or the files of the workflows folder), `open_graph` (a workflow file, also one of ComfyUI, a Graft PNG, a new empty graph, or a copy of an open one), `list_templates` and `open_template` (the workflows Graft ships with and your own templates), `get_graph`, `edit_graph`, `tidy_workflow` (move nodes, lay out by stage with a frame per named stage, work on frames, name the tab), `view_workflow` (a picture of the canvas), `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
+| Running | `run`, `job_status`, `cancel_job`, `queue` |
+| Results | `get_outputs` (what one job made, with downscaled pictures, paths and run manifests), `view_result` (look at results, also side by side), `list_outputs` and `mark_outputs` (every saved result, newest first, and the Keep and Reject marks of the Outputs panel: an agent can sort a night's results for you, but only you delete them) |
 | Assets | `list_assets` (find one by name, type, tag or words; look at its pictures), `edit_asset` (make one of a result or a file, add and remove files, rename, describe, delete, undo) |
-| Models | `list_models`, `list_declared_models`, `list_model_cards` (the Model library: what each model is good for, the version for this PC and its size, so an agent can suggest one, open its workflow and get its files), `installed_models` (what is on this PC: size, last use, the workflows that use each model, copies; it moves models to the trash after a question, and brings them back), `download_models`, `prepare_workflow` (everything a workflow is missing: first the list with sizes, sources and licences, then one question in the app, the downloads, and the inputs filled in), `list_downloads` (every download, whoever asked for it) |
+| Models | `list_models`, `import_model` (bring a model file of yours into Graft's folders), `list_declared_models`, `list_model_cards` (the Model library: what each model is good for, the version for this PC and its size), `installed_models` (what is on this PC: size, last use, the workflows that use each model, copies; it moves models to the trash after a question, and brings them back), `download_models`, `prepare_workflow` (everything a workflow is missing: first the list with sizes, sources and licences, then one question in the app, the downloads, and the inputs filled in), `list_downloads` |
+| This PC | `memory` (the graphics card, RAM, free disk space and loaded models; it can free them) |
 | Variables | `list_variables`: the names of Preferences > Variables, whether each is a secret and is set; never a value ([Variables and secrets](variables.md)) |
 | Plugins | `list_plugins`, `reload_plugins`, `plugin_versions`, `plugin_capabilities`, `check_plugins`, `install_plugin`, `sync_plugins`, `plugin_gc` |
 
@@ -75,6 +77,72 @@ wrong: nodes or frames that overlap, nodes half in a frame, empty frames, long w
 `view_workflow` gives a picture of the canvas, also when the window is hidden, shows another tab, or there is none. A result, or a picture of your
 assets, is left blank in it unless that agent was shown it before; looking at the canvas never asks you anything.
 
+## Large workflows
+
+An agent need not read a large workflow whole.
+
+- `get_graph` gives a part: one subgraph (`scope`), some nodes or node types, the models, files, outputs or unconnected sockets (`find`),
+  everything a node reads (`upstream`) or that reads it (`downstream`), only what a run would use now (`active`), also the defaults
+  (`values`), or one line per node (`as: "lines"`). `since` gives what changed after a revision. Revisions keep counting when a document is opened again
+  while Graft runs; from before that the answer says it is too old.
+- A long text is cut in those lines. `text: "node:port"` reads it whole, in pages of 20,000 characters.
+- `validate_graph` puts equal problems in groups and gives each problem an id. `limit` and `offset` page the list. With `level: "execution"`
+  or `targets` it also says which nodes a run would perform, skip or hold and why, and what only a run can show.
+- `edit_graph` with `preview: true` answers as if the edit were made and changes nothing. Every edit has an id: `undo` takes back that one
+  edit, also after others came; what was changed since stays and is named.
+- The ops `copy_subgraph` (one call of a subgraph gets a definition of its own) and `change_sockets` (add, rename, remove and order the sockets
+  of a subgraph) work beside `collapse_to_subgraph` and `expand_subgraph_call`.
+
+## Test an edit without sending or saving
+
+`run` takes `hold`: with `requests` Graft performs no node that sends or uploads, and no node of another maker's plugin whose code can reach
+the network, start programs or runs compiled code. With `files` it saves nothing outside its temporary previews. A held node and the nodes that need it
+are skipped, and the answer names them; everything else runs. With `targets` only those nodes and what they read run, and a target
+written `node:port` gives a preview of that output. `validate_graph` with the same `hold` says beforehand what would be held.
+
+This guards against accidents and is no sandbox: an installed plugin runs with your permissions, and compiled code that opens its own
+connections or files is not seen ([how](contracts/core-api.md#8-execution)).
+
+## Runs
+
+- `run` returns at once with the ids of its jobs; with `wait: true` it returns when they are over. `count` repeats it (1 to 9999). Several runs of one call are a batch.
+- `sets` runs the workflow once for each set of other values, such as `[{"sampler:steps": 20}, {"sampler:steps": 30}]`, up to 64 sets, in
+  one batch. The sets share their seeds, so that only the values differ (`seed: "each"`: each draws its own). The workflow itself stays as it is,
+  and each result remembers the values it was made with. What stands before the changed node is made once.
+- `job_status` gives the state of one run; `brief` leaves out what you do not need, and `log` gives the first cause, the warnings and the
+  log lines round the error, with your home folder written as `~` and things that look like keys blanked.
+- `queue` lists the runs with their state and the time left, runs failed or cancelled ones again with the same seeds and values (`retry`),
+  puts runs first, cancels them, and pauses or resumes. An agent cannot end a pause you made.
+- **Your runs are yours.** Before an agent cancels a run of yours (`cancel_job` or `queue`), puts its own before yours, or frees memory while your
+  runs wait, Graft asks you. Only your answer counts. This is new in 0.1.6 for `cancel_job`: it stopped any run without a question, and an older
+  client can now get `denied`. A run you start from the command line counts as yours. Without the app to ask in, the answer is no.
+
+## Look at results
+
+`view_result` shows what was made: a picture, six moments of a film or one second of it (`at`, needs ffmpeg), a sound drawn as a curve, a text
+in pages. It takes results by name (`output:1` is the newest, a job, `job/node`, `job/node:port`, or a path `list_outputs` gave), up to nine side by
+side with numbers, and `crop` takes the same part of each at full size. It says what made each one: prompts, seeds, models, run time, the values the
+run was given, and in `take_over` the edits that take those values and the seeds over, for `edit_graph`: a random seed becomes the fixed one that was
+drawn, so that the next run gives the same result. `not_taken` names what no edit can take over, such as a seed that another node decides, or the
+seeds of two calls of one subgraph. `details` adds changed settings, whole prompts, node times and source files. Of a run without a result it says how
+it stands: waiting, running, cancelled, failed and why, or held, with the nodes that were held and the target that shows the value.
+
+## Workflows beside each other
+
+`open_graph` with `copy` puts a copy of a document in a tab beside it, to try something without touching the original. `path` also opens a workflow made
+in ComfyUI and says what could not be taken over; that needs the open app. `get_graph` with `against` shows what differs from another document, a file
+or the saved file. `list_documents` with `saved` lists the files of the workflows folder. `close_document` keeps unsaved work: Graft offers it again at
+its next start.
+
+## Memory and model files
+
+`memory` tells the card's free memory, use and temperature, the RAM, the free disk space, the loaded models and the kept results. `free` unloads models
+by name, all of them, or the kept results; a model in use stays.
+
+`import_model` first says what a file is, from its header (it is never unpickled), where it can go and what it is called there. With `start` you are
+asked, and only your answer counts; then Graft copies, moves or links it. Nothing is overwritten. `list_models` with `resolve` says which file fits a name
+a workflow asks for, `rescan` looks at the folders again, and when one file is left of a search it also tells its trigger words and recommended settings.
+
 The full list of tools, inputs and results is in
 [contracts/mcp-cli.md](contracts/mcp-cli.md#2-mcp-server-graft-mcp-rmcp-313-over-stdio).
 
@@ -82,7 +150,8 @@ The full list of tools, inputs and results is in
 
 Some actions an agent asks for need your consent: downloading models or Python packages, installing plugins,
 runs with side-effect nodes. An agent can never grant these itself; "Agent actions" in Preferences > Agents and Approvals
-decides them (Ask, the default, or Allow).
+decides them (Ask, the default, or Allow). Four things only your own answer allows, whatever is set there, and it is asked each time: cancelling your runs, putting
+other runs before yours, freeing memory while your runs wait, and bringing a model file into Graft's folders.
 
 - Attached to the app, the app shows the request and the tool call waits for your answer.
 - Headless, a request is denied unless "Agent actions" is set to Allow or you approved the same thing earlier

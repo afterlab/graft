@@ -389,7 +389,7 @@ pub mod run_pill {
     /// Minus or plus held: the time to the second step and between the next ones.
     pub const HOLD_DELAY: Duration = Duration::from_millis(400);
     pub const HOLD_REPEAT: Duration = Duration::from_millis(250);
-    /// How long the choice of Stop and the note of added runs stay.
+    /// How long the note of added runs stays.
     pub const CHOICE: Duration = Duration::from_millis(6000);
     /// The pointer rests this long on a button without a word before its hint shows.
     pub const HINT_DELAY: Duration = Duration::from_millis(500);

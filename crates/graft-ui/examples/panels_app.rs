@@ -11,6 +11,8 @@
 //! - `--approval KIND`: after `--approval-after N` (units of the dev feed interval, default 10) the engine is asked for an approval of
 //!   KIND (`download`, `install_plugin`, `sync_environment`, `side_effect`) from origin
 //!   `--origin ui|mcp:NAME|cli`.
+//! - `--import FILE:HOW`: after `--approval-after N` an agent asks to `copy`, `move` or `link` this model file into the
+//!   model folders (`--import-kind KIND` for a pickle file); the answer is printed.
 //! - `--check-templates`: validate every template against the engine's node and model registries, print the
 //!   diagnostics and exit.
 //! - `--plugins DIR` (repeatable): a plugin folder for the graph panel's node catalog (loader nodes).
@@ -175,6 +177,42 @@ fn approval_kind(name: &str) -> ApprovalKind {
     }
 }
 
+/// An agent brings in a model file: the real question of the engine, and what came of it.
+fn import(engine: Arc<LocalEngine>, spec: &str, after: u32) {
+    use graft_core::{ImportHow, ImportModel};
+    let Some((path, how)) = spec.rsplit_once(':') else {
+        usage_error("--import takes FILE:HOW")
+    };
+    let how = match how {
+        "copy" => ImportHow::Copy,
+        "move" => ImportHow::Move,
+        "link" => ImportHow::Link,
+        other => usage_error(&format!("--import: {other:?} is not copy, move or link")),
+    };
+    let req = ImportModel {
+        path: path.into(),
+        kind: value("--import-kind"),
+        folder: None,
+        name: None,
+        how,
+        start: true,
+        origin: Origin::Mcp {
+            client: "demo-agent".into(),
+        },
+    };
+    std::thread::spawn(move || {
+        std::thread::sleep(graft_tokens::timing::DEV_FEED_INTERVAL * after);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        match rt.block_on(engine.import_model(req)) {
+            Ok(report) => println!("import {}", serde_json::json!(report)),
+            Err(e) => println!("import refused: {e}"),
+        }
+    });
+}
+
 fn origin_of(spec: &str) -> Origin {
     match spec {
         "ui" => Origin::Ui,
@@ -211,7 +249,7 @@ fn check_templates(engine: &Arc<LocalEngine>) {
     for t in graft_ui::start::templates() {
         let graph = t.instantiate(&models);
         let diagnostics = rt
-            .block_on(engine.validate(graft_core::GraphSource::Graph { graph }))
+            .block_on(engine.validate(graft_core::GraphSource::graph(graph)))
             .expect("validate");
         println!("{}: {} diagnostics", t.title, diagnostics.0.len());
         for d in &diagnostics.0 {
@@ -260,6 +298,12 @@ fn main() {
             engine
                 .set_active_document(&doc)
                 .expect("activate the graph");
+        }
+        if let Some(spec) = value("--import") {
+            let after = parsed("--approval-after", "a count of feed intervals", |s| {
+                s.parse::<u32>().ok()
+            });
+            import(engine.clone(), &spec, after.unwrap_or(10));
         }
         if let Some(kind) = value("--approval") {
             let (kind, origin) = (

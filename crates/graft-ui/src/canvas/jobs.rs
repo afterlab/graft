@@ -106,6 +106,7 @@ fn job_of(event: &RunEvent) -> Option<&JobId> {
         RunEvent::JobQueued { job, .. }
         | RunEvent::JobStarted { job }
         | RunEvent::NodeState { job, .. }
+        | RunEvent::NodeHeld { job, .. }
         | RunEvent::NodeProgress { job, .. }
         | RunEvent::NodePreview { job, .. }
         | RunEvent::NodeAudio { job, .. }
@@ -161,7 +162,7 @@ impl CanvasView {
         let editor = self.editor_of(uid)?;
         let source = match editor.doc_id() {
             Some(id) => GraphSource::Doc { doc: id.clone() },
-            None => GraphSource::Graph { graph: (*editor.doc()).clone() },
+            None => GraphSource::graph((*editor.doc()).clone()),
         };
         // The queue names the run as the engine names every run (graph title, else file name).
         let title = graft_types::docfile::run_title(&editor.doc().meta.title, editor.path().as_deref());
@@ -204,7 +205,7 @@ impl CanvasView {
     fn graph_source(&self, doc: &graft_graph::GraphDoc) -> GraphSource {
         match self.editor.doc_id() {
             Some(id) => GraphSource::Doc { doc: id.clone() },
-            None => GraphSource::Graph { graph: doc.clone() },
+            None => GraphSource::graph(doc.clone()),
         }
     }
 
@@ -293,6 +294,9 @@ impl CanvasView {
         let on_screen = uid == self.editor.uid();
         if let RunEvent::JobFinished { status: JobStatus::Succeeded, outputs, .. } = event {
             let saved: Vec<_> = outputs.iter().filter(|r| r.kind == graft_engine::OutputKind::Saved).cloned().collect();
+            if let Some(picture) = crate::recipes::pick_image(outputs) {
+                self.flows.made.insert(uid, picture);
+            }
             let path = self.editor_of(uid).and_then(|e| e.path());
             if let (Some(path), Some(picture)) = (path, crate::recipes::pick_image(&saved)) {
                 cx.emit(super::events::CanvasEvent::Made { path, picture });
@@ -368,7 +372,7 @@ impl CanvasView {
         let Some(engine) = self.engine.clone() else { return };
         let fetch = async move {
             let snapshot = engine.job_snapshot(&job)?;
-            let seeds = snapshot.outputs.first().and_then(|r| run_seeds(&r.manifest)).unwrap_or_default();
+            let seeds = snapshot.outputs.first().and_then(|r| run_seeds(engine.records(), &r.path)).unwrap_or_default();
             Some((snapshot.info, seeds))
         };
         crate::rt::call(cx, fetch, move |this, found, cx| {
@@ -486,10 +490,10 @@ impl CanvasView {
     }
 }
 
-/// The seeds a job ran with, by node path, from one of its run manifests (`<file>.graft-manifest.json`).
-fn run_seeds(manifest: &std::path::Path) -> Option<std::collections::BTreeMap<String, u64>> {
-    let text = crate::editor::read_bounded(manifest, 16 << 20, "a run manifest").ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+/// The seeds a job ran with, by node path, from what made one of its outputs.
+fn run_seeds(records: &graft_engine::Records, output: &std::path::Path) -> Option<std::collections::BTreeMap<String, u64>> {
+    let found = graft_engine::records::details(Some(records), output).ok()??;
+    let value: serde_json::Value = serde_json::from_str(&found.text).ok()?;
     Some(value.get("seeds")?.as_object()?.iter().filter_map(|(k, v)| Some((k.clone(), v.as_u64()?))).collect())
 }
 
@@ -503,8 +507,19 @@ fn issue_keys(issues: &HashMap<String, Vec<super::model::Issue>>) -> std::collec
 
 #[cfg(test)]
 mod tests {
-    use super::{JobOwners, KEEP_ENDED};
+    use super::{JobOwners, KEEP_ENDED, run_seeds};
     use graft_engine::JobId;
+
+    #[test]
+    fn the_seeds_of_a_run_are_known_with_and_without_a_details_file() {
+        let t = crate::viewer::made_up::Made::new("seeds");
+        let seed = || run_seeds(&t.records, &t.film).map(|s| s["n_1"]);
+        assert_eq!(seed(), None);
+        t.beside();
+        assert_eq!(seed(), Some(7));
+        t.only_kept();
+        assert_eq!(seed(), Some(7));
+    }
 
     #[test]
     fn ended_jobs_are_forgotten_after_a_while() {
