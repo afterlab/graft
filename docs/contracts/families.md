@@ -61,7 +61,8 @@ per part of an av layout; `frames_to_latents` / `latents_to_frames` (they ask `v
 prefix stripped) for descriptor fields; the first match wins and its `load` id rebuilds the module. `VAEEncode` /
 `VAEDecode` call the `encode` / `decode` of the descriptor's `"vae"` (default `"kl"`, the SD / FLUX KL autoencoder).
 Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
-detect before the KL autoencoder, which claims any LDM-layout file. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
+detect before the KL autoencoder, which claims any LDM-layout file. A `decode` that works on one picture of a batch after the other is registered with
+`one_at_a_time=True`, and `VAEDecode` then plans the memory of one picture, whatever the batch. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
 32 channels, 2x2-patchified and batch-norm normalised to the DiT's 128-channel `[B, 128, H/16, W/16]` latent, the small
 decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b` / `flux2.dev`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); it also registers FLUX 3 Image Klein (`flux3`, variants `flux3.klein` (flow map, the `flux3.schedule` sampler hook passes the target time) / `flux3.base`: the FLUX.2 VAE latent typed by the node FLUX.2 VAE for FLUX 3, sigma shift 6.93, decoder-LLM text slot `qwen3vl_4b` with recipe `flux3`, references at l = -1, -2, ...; docs/families/flux3.md); `examples/scan
 --plugins <plugin folder>...` applies a plugin's rules (the scan harness `tiny/sparse.py` passes the family's plugin).

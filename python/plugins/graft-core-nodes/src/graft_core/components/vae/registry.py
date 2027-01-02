@@ -61,6 +61,7 @@ class VaeEntry:
     tile: int | None = None
     workspace: Callable[[tuple[int, ...], Any], int] | None = None  # (latent shape, module) -> bytes a decode needs beside the weights
     reads: str | None = None  # the VAE whose files this one reads, in a latent space of its own (Load VAE with the family set)
+    one_at_a_time: bool = False  # decodes one picture of a batch after the other, so a batch needs the room of one
 
 
 _lock = threading.RLock()
@@ -69,7 +70,8 @@ _vaes: dict[str, VaeEntry] = {}
 
 def register_vae(id: str, *, detect: Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None], load: str, encode: VaeEncode,
                  decode: VaeDecode, layout: Callable[[str], LatentLayout] | None = None, tile: int | None = None,
-                 workspace: Callable[[tuple[int, ...], Any], int] | None = None, reads: str | None = None) -> VaeEntry:
+                 workspace: Callable[[tuple[int, ...], Any], int] | None = None, reads: str | None = None,
+                 one_at_a_time: bool = False) -> VaeEntry:
     """Register a VAE at import, so Load VAE recognises its files and the VAE nodes run it. `id` starts with your plugin's or your
     package's name.
 
@@ -80,11 +82,12 @@ def register_vae(id: str, *, detect: Callable[[dict[str, tuple[int, ...]]], dict
       (video `[B, 3, F, H, W]`, audio `[B, C, S]`) in 0..1 to and from the latents the model samples;
     - `layout(arch)`: the layout of its latents (default: the family's);
     - `tile`: the tile side in pixels of a VAE that always works in tiles;
+    - `one_at_a_time`: `decode` works on one picture of a batch after the other, so `VAEDecode` plans the room of one;
     - `workspace(shape, module)`: the bytes a decode of such a latent needs beside the weights;
     - `reads`: the id of the VAE whose files this one loads (`detect` then claims none): a family that names this VAE gets
       such a file in this VAE's latent space when Load VAE has the family set."""
     entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout, tile=tile, workspace=workspace,
-                     reads=reads)
+                     reads=reads, one_at_a_time=one_at_a_time)
     with _lock:
         known = _vaes.get(id)
         owners.claim("VAE", id, same=known == entry)
@@ -172,5 +175,5 @@ def _kl_decode(module, samples, *, tile=None, overlap=0, check=None):
     return kl.decode(module, samples, tile=tile, overlap=overlap, check=check)
 
 
-register_vae(DEFAULT, detect=_kl_detect, load="graft_core.kl_vae", encode=_kl_encode, decode=_kl_decode)
+register_vae(DEFAULT, detect=_kl_detect, load="graft_core.kl_vae", encode=_kl_encode, decode=_kl_decode, one_at_a_time=True)
 _load_builtins()  # last: the sibling modules import this one, and a loader must be registered wherever a descriptor is loaded
