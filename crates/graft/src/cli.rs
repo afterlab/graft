@@ -462,7 +462,7 @@ pub enum GraphCmd {
         graph: PathBuf,
         /// The .zip file to write, or the folder to create.
         out: PathBuf,
-        /// Also put the source of every git plugin it uses into the bundle (opens offline).
+        /// Also put the source of every git plugin it uses into the bundle (Graft asks before it uses them, and only when a repository cannot be reached).
         #[arg(long)]
         vendor_plugins: bool,
         /// Whether the files of the assets it names go along. A workflow with assets is not exported without a word on this.

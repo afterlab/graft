@@ -28,6 +28,9 @@
 //! 9. **Results an agent did not make** (`ResultRead`, since 0.1.6): a program of another vendor in the assistant's chat
 //!    asks once per chat; only the user's own answer counts and it is never kept. An MCP client is not asked.
 //!
+//! 10. **Plugin code out of a workflow bundle** (`InstallFromBundle`, since 0.1.7), when its repository cannot be reached:
+//!     only the user's own answer in the app counts, every time, whoever asks.
+//!
 //! Origins are what the client says it is; they are policy for well-behaved clients, not a security
 //! boundary (any process of the user can run `graft` itself).
 
@@ -138,6 +141,15 @@ pub enum ApprovalKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<String>,
     },
+    /// A plugin's repository cannot be reached and the workflow's bundle has a copy of its code. Always a question, and
+    /// only the user's own answer counts. Added in 0.1.7.
+    InstallFromBundle {
+        /// The plugin.
+        name: String,
+        bundle: String,
+        /// Where the code would come from otherwise, and did not.
+        source: String,
+    },
     /// An agent starts many runs, or does something to runs of the user. Added in 0.1.6.
     Runs {
         action: RunsQuestion,
@@ -233,10 +245,11 @@ pub enum ApprovalKindTag {
     /// Something an agent does to runs of the user.
     UserRuns,
     ResultRead,
+    InstallFromBundle,
 }
 
 impl ApprovalKindTag {
-    /// A question about a program of another vendor in the assistant's chat, a file that leaves its place or the user's runs: only
+    /// A question about a program of another vendor in the assistant's chat, a file that leaves its place, the user's runs or code out of a bundle: only
     /// the user's own answer counts, never a setting, a grant of the command line or (but for the account) an earlier
     /// answer.
     pub fn only_the_user(self) -> bool {
@@ -247,6 +260,7 @@ impl ApprovalKindTag {
                 | Self::ImportModel
                 | Self::UserRuns
                 | Self::ResultRead
+                | Self::InstallFromBundle
         )
     }
 
@@ -266,6 +280,7 @@ impl ApprovalKindTag {
             Self::Runs => "runs",
             Self::UserRuns => "user_runs",
             Self::ResultRead => "result_read",
+            Self::InstallFromBundle => "install_from_bundle",
         }
     }
 }
@@ -311,6 +326,7 @@ impl ApprovalKind {
             } => ApprovalKindTag::Runs,
             Self::Runs { .. } => ApprovalKindTag::UserRuns,
             Self::ResultRead { .. } => ApprovalKindTag::ResultRead,
+            Self::InstallFromBundle { .. } => ApprovalKindTag::InstallFromBundle,
         }
     }
 
@@ -323,7 +339,8 @@ impl ApprovalKind {
             | ApprovalKindTag::AssetRead
             | ApprovalKindTag::Runs
             | ApprovalKindTag::UserRuns
-            | ApprovalKindTag::ResultRead => false,
+            | ApprovalKindTag::ResultRead
+            | ApprovalKindTag::InstallFromBundle => false,
             ApprovalKindTag::AgentAccount => true,
             _ => asked,
         }
@@ -355,6 +372,7 @@ impl ApprovalKind {
                 action, workflow, ..
             } => format!("{}:{workflow}", action.as_str()),
             Self::ResultRead { agent, .. } => agent.clone(),
+            Self::InstallFromBundle { name, bundle, .. } => format!("{name}:{bundle}"),
         }
     }
 }

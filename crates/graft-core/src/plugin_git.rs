@@ -99,9 +99,10 @@ impl PluginCheck {
                     "plugin {} {what} (version {})\n",
                     n.name, n.version
                 )),
-                source => out.push_str(&format!(
-                    "plugin {} {what}: {source} {} {}\n",
+                _ => out.push_str(&format!(
+                    "plugin {} {what}: {} {} {}\n",
                     n.name,
+                    n.address(),
                     n.version,
                     short(n.commit.as_deref())
                 )),
@@ -121,6 +122,12 @@ impl PluginCheck {
 }
 
 impl PluginNeed {
+    /// Where Graft gets it from: the source, or the address the workflow records beside it when that is another one.
+    pub fn address(&self) -> String {
+        crate::gitsrc::GitSource::parse_with_url(&self.source, self.url.as_deref())
+            .map_or_else(|_| self.source.clone(), |src| src.install_arg())
+    }
+
     /// Why Graft cannot install it from the workflow, and what the user can do (for a need without
     /// `install`).
     pub fn why_manual(&self) -> String {
@@ -206,7 +213,7 @@ pub struct SyncReport {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ExportOptions {
     /// Put the source of every git plugin the workflow uses into the bundle (`plugins/<host>/<path>@<commit>/`),
-    /// so it opens and installs without a network.
+    /// so that it can be installed also when its repository cannot be reached (the app asks then).
     #[serde(default)]
     pub vendor_plugins: bool,
     /// Whether the files of the assets the workflow names go along, with their descriptions. `None`: a workflow with

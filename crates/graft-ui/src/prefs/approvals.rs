@@ -35,6 +35,7 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
         ApprovalKindTag::Runs => "Many runs",
         ApprovalKindTag::UserRuns => "Your runs",
         ApprovalKindTag::ResultRead => "Seeing results",
+        ApprovalKindTag::InstallFromBundle => "Plugin out of a bundle",
     }
 }
 

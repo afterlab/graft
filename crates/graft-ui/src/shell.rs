@@ -58,6 +58,8 @@ mod name_tests;
 #[cfg(test)]
 mod page_tests;
 mod picker;
+#[cfg(test)]
+mod plugin_tests;
 pub(crate) mod publish;
 #[cfg(test)]
 mod recovery_tests;

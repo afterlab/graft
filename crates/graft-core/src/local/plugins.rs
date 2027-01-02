@@ -344,7 +344,7 @@ impl LocalEngine {
                 Err(_) => continue,
             };
             // The store is immutable: a git plugin ships the manifest its author built.
-            if root.starts_with(crate::gitsrc::store::store_root(&self.config.data_dir)) {
+            if crate::gitsrc::store::holds(&self.config.data_dir, &root) {
                 if stale {
                     issues.push(PluginIssue { severity: Severity::Warning, plugin: Some(name.clone()), root: Some(root.clone()), message: "its committed manifest does not match its code; ask its author to rebuild and commit graft-plugin.json".into() });
                 }

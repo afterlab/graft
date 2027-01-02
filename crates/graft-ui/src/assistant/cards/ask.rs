@@ -118,6 +118,25 @@ pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
             refused: "You did not allow the install".into(),
             remember: false,
         },
+        ApprovalKind::InstallFromBundle {
+            name,
+            bundle,
+            source,
+        } => Asked {
+            glyph: Icon::Warning,
+            title: format!("{name} can only come out of the bundle {bundle}"),
+            facts: vec![("Not reached", source.clone())],
+            note: Some(format!(
+                "{} A plugin runs its own code with your permissions.",
+                text::from_bundle(bundle, source)
+            )),
+            page: None,
+            yes: "Install from the bundle",
+            no: "Not now",
+            allowed: format!("You allowed {name} out of the bundle {bundle}"),
+            refused: "You did not allow the install".into(),
+            remember: false,
+        },
         ApprovalKind::AgentTool {
             agent,
             wants,
@@ -615,6 +634,36 @@ mod tests {
                 (gone, gone.into())
             );
         }
+    }
+
+    #[test]
+    fn a_question_about_code_of_a_bundle_names_the_bundle_and_the_repository() {
+        let kind = ApprovalKind::InstallFromBundle {
+            name: "known.plugin".into(),
+            bundle: "nice".into(),
+            source: "github.com/known/plugin".into(),
+        };
+        let req = ApprovalRequest {
+            details: json!({"plugins": [{"version": "v1.0.0", "commit": "1234", "unsafe_capabilities": ["Network: a.py:1"]}], "why": "no network"}),
+            ..request(kind, "")
+        };
+        let (card, dialog) = (asked(&req, None), crate::approvals::text::describe(&req));
+        let says = "This code comes from the bundle nice, not from github.com/known/plugin";
+        assert!(card.note.is_some_and(|n| n.contains(says)));
+        assert!(dialog.risks[0].contains(says) && dialog.risks.len() == 2);
+        for fact in [
+            ("Code from", "the bundle nice"),
+            ("Version", "v1.0.0"),
+            ("Commit", "1234"),
+            ("Why", "no network"),
+            ("Unsafe capability", "Network: a.py:1"),
+        ] {
+            assert!(
+                dialog.lines.contains(&(fact.0, fact.1.to_owned())),
+                "{fact:?}"
+            );
+        }
+        assert!(!card.remember && !dialog.remember, "asked every time");
     }
 
     #[test]

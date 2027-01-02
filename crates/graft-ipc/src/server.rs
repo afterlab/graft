@@ -402,7 +402,7 @@ async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
 async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>, minor: u16) {
     while let Ok(event) = events.recv().await {
         use graft_core::ApprovalKindTag::{
-            AssetChange, AssetRead, ImportModel, ResultRead, Runs, UserRuns,
+            AssetChange, AssetRead, ImportModel, InstallFromBundle, ResultRead, Runs, UserRuns,
         };
         use graft_core::EngineEvent::{
             ApprovalRequested, AssetsChanged, OutputsMarked, Run, Storage,
@@ -417,6 +417,7 @@ async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<Serve
             {
                 PARTS_SINCE
             }
+            ApprovalRequested { req } if req.kind.tag() == InstallFromBundle => BUNDLE_CODE_SINCE,
             Storage { .. } | OutputsMarked { .. } => STORAGE_SINCE,
             Run {
                 run: graft_engine::RunEvent::NodeHeld { .. },
@@ -626,6 +627,33 @@ mod tests {
             while to.recv().await.is_some() {
                 got += 1;
             }
+            assert_eq!(got, sent, "1.{minor}");
+        }
+    }
+
+    /// So is the one about plugin code out of a bundle.
+    #[tokio::test]
+    async fn an_older_client_is_not_sent_the_question_about_code_of_a_bundle() {
+        for (minor, sent) in [(BUNDLE_CODE_SINCE - 1, 0), (BUNDLE_CODE_SINCE, 1)] {
+            let (events, from) = async_channel::unbounded();
+            let (out, mut to) = mpsc::channel(4);
+            let req = graft_core::ApprovalRequest {
+                id: "a".into(),
+                kind: graft_core::ApprovalKind::InstallFromBundle {
+                    name: "known.plugin".into(),
+                    bundle: "nice".into(),
+                    source: "github.com/known/plugin".into(),
+                },
+                summary: String::new(),
+                details: serde_json::Value::Null,
+                origin: graft_core::graph::Origin::Cli,
+            };
+            events
+                .try_send(EngineEvent::ApprovalRequested { req })
+                .unwrap();
+            drop(events);
+            forward_events(from, out, minor).await;
+            let got = usize::from(to.recv().await.is_some());
             assert_eq!(got, sent, "1.{minor}");
         }
     }

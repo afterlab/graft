@@ -67,18 +67,30 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 "Download",
             )
         }
+        ApprovalKind::InstallFromBundle {
+            name,
+            bundle,
+            source,
+        } => {
+            lines.push(("Install plugin", name.clone()));
+            let plugin = &req.details["plugins"][0];
+            for (label, key) in [("Version", "version"), ("Commit", "commit")] {
+                let value = plugin[key].as_str().map(str::to_owned);
+                lines.extend(value.map(|v| (label, v)));
+            }
+            lines.push(("Code from", format!("the bundle {bundle}")));
+            lines.push(("Not reached", source.clone()));
+            lines.extend(req.details["why"].as_str().map(|w| ("Why", w.to_owned())));
+            lines.extend(unsafe_capabilities(&req.details));
+            (
+                "Install a plugin out of a bundle",
+                "A plugin runs its own code with your permissions.",
+                "Install from the bundle",
+            )
+        }
         ApprovalKind::InstallPlugin { name } => {
             lines.push(("Install plugin", name.clone()));
-            let unsafe_found: Vec<String> = req.details["plugins"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .flat_map(|p| p["unsafe_capabilities"].as_array().into_iter().flatten())
-                .filter_map(|c| c.as_str().map(str::to_owned))
-                .collect();
-            for c in unsafe_found {
-                lines.push(("Unsafe capability", c));
-            }
+            lines.extend(unsafe_capabilities(&req.details));
             (
                 "Install a plugin",
                 "A plugin runs its own code with your permissions.",
@@ -247,6 +259,7 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             | ApprovalKind::ImportModel { .. }
             | ApprovalKind::Runs { .. }
             | ApprovalKind::ResultRead { .. }
+            | ApprovalKind::InstallFromBundle { .. }
     );
     if !said {
         lines.push(("Summary", req.summary.clone()));
@@ -272,6 +285,9 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         ApprovalKind::AssetChange { .. } | ApprovalKind::AssetRead { name: None, .. } => {
             (Some(risk), Vec::new())
         }
+        ApprovalKind::InstallFromBundle { bundle, source, .. } => {
+            (None, vec![from_bundle(bundle, source), risk.to_owned()])
+        }
         _ => (None, vec![risk.to_owned()]),
     };
     ApprovalText {
@@ -283,6 +299,22 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         link,
         remember: req.kind.keeps(true),
     }
+}
+
+/// What the plugins of a question can do that deserves a look, a line each.
+fn unsafe_capabilities(details: &serde_json::Value) -> Vec<(&'static str, String)> {
+    let plugins = details["plugins"].as_array().into_iter().flatten();
+    plugins
+        .flat_map(|p| p["unsafe_capabilities"].as_array().into_iter().flatten())
+        .filter_map(|c| Some(("Unsafe capability", c.as_str()?.to_owned())))
+        .collect()
+}
+
+/// Who vouches for the code of a plugin that comes out of a bundle.
+pub fn from_bundle(bundle: &str, source: &str) -> String {
+    format!(
+        "This code comes from the bundle {bundle}, not from {source}. Whoever made the bundle can have changed it."
+    )
 }
 
 /// What a yes to results lets a program see.

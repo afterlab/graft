@@ -34,6 +34,10 @@ pub struct LockEntry {
     pub pinned: bool,
     /// RFC 3339 time of the install.
     pub installed: String,
+    /// The bundle whose copy of the code is used, since the repository could not be reached (since 0.1.7). The files are
+    /// not in the store: they lie under their content hash in `from-bundles`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<String>,
 }
 
 impl LockEntry {
@@ -94,10 +98,41 @@ pub fn write(data_dir: &Path, lock: &PluginsLock) -> crate::Result<()> {
     write_atomic(&path, &text).map_err(|e| crate::util::io_err(path.display(), e))
 }
 
-/// The plugin folder of an entry (its store folder plus the subdir).
+/// The folder with the repository's files of an entry.
+pub(crate) fn tree_of(data_dir: &Path, entry: &LockEntry) -> Option<PathBuf> {
+    if entry.bundle.is_some() {
+        return store::bundle_dir(data_dir, &entry.hash);
+    }
+    let src = entry.git_source().ok()?;
+    let dir = store::entry_dir(data_dir, &src, &entry.commit);
+    // Before 0.1.7 it lay under its name also when it was fetched from another address.
+    let before = store::store_root(data_dir).join(src.named_rel(&entry.commit));
+    Some(if !dir.is_dir() && before.is_dir() {
+        before
+    } else {
+        dir
+    })
+}
+
+/// The plugin folder of an entry (the folder of its repository plus the subdir).
 pub fn plugin_root(data_dir: &Path, entry: &LockEntry) -> Option<PathBuf> {
     let src = entry.git_source().ok()?;
-    Some(src.plugin_root(&store::entry_dir(data_dir, &src, &entry.commit)))
+    Some(src.plugin_root(&tree_of(data_dir, entry)?))
+}
+
+/// The plugins that run the files of `hash` in the folder `tree`.
+pub(crate) fn users(data_dir: &Path, tree: &Path, hash: &str) -> Vec<String> {
+    let uses = |e: &LockEntry| e.hash == hash && tree_of(data_dir, e).is_some_and(|t| t == tree);
+    let all = read(data_dir).plugins.into_iter();
+    all.filter(|(_, e)| uses(e)).map(|(name, _)| name).collect()
+}
+
+/// Whether an active plugin has its files in the folder `tree`.
+pub fn in_use(data_dir: &Path, tree: &Path) -> bool {
+    let lock = read(data_dir);
+    lock.plugins
+        .values()
+        .any(|e| tree_of(data_dir, e).is_some_and(|t| t == tree))
 }
 
 /// Every active entry's plugin folder that exists.

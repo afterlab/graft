@@ -190,7 +190,8 @@ fn forget_fetch(session: &crate::engine::Session, resolved: &ResolvedPlugin) {
         &src,
         &resolved.resolution.commit,
     );
-    if !dir.is_dir() {
+    // An entry of a Graft before 0.1.7 is fetched anew although a plugin uses it.
+    if !dir.is_dir() || graft_core::gitsrc::lock::in_use(&session.config.data_dir, &dir) {
         return;
     }
     if let Err(e) = graft_core::gitsrc::store::remove_entry(&dir) {
@@ -264,7 +265,9 @@ pub async fn change(name: String, to: Option<String>, pin: bool, yes: bool) -> C
             .or(record.branch.clone())
             .unwrap_or_else(|| short(&current).to_owned());
         println!("{name}: installed {now} (commit {current})");
-        if resolved.resolution.commit == current && record.pinned == pin {
+        // Code out of a bundle gives way to the repository's, at the same commit too.
+        if resolved.resolution.commit == current && record.pinned == pin && record.bundle.is_none()
+        {
             println!(
                 "{name} is already at {} (commit {}): nothing to do",
                 resolved.resolution.label(),
@@ -344,7 +347,7 @@ fn print_needs(check: &PluginCheck) {
             ),
         };
         println!("{}\t{state}", n.name);
-        println!("  repository  {}", n.source);
+        println!("  repository  {}", n.address());
         println!("  version     {}", n.version);
         println!("  commit      {}", n.commit.as_deref().unwrap_or("-"));
         if n.in_store {
@@ -358,10 +361,16 @@ fn print_needs(check: &PluginCheck) {
 
 /// `graft plugin sync <workflow>`.
 pub async fn sync(workflow: PathBuf, yes: bool) -> CliResult {
-    let graph = graph_io::load_graph(&workflow)?;
+    let graph = GraphSource::Graph {
+        graph: graph_io::load_graph(&workflow)?,
+        // Where a bundle has the plugin sources it brings.
+        dir: std::path::absolute(&workflow)
+            .ok()
+            .and_then(|p| p.parent().map(PathBuf::from)),
+    };
     let session = open("graft plugin sync").await?;
     let result = async {
-        let check = session.api.check_plugins(GraphSource::graph(graph.clone())).await?;
+        let check = session.api.check_plugins(graph.clone()).await?;
         if check.needs.is_empty() {
             println!("every plugin {} uses is installed as recorded ({})", workflow.display(), check.satisfied.join(", "));
             print_env_lines(&session.api, &check.satisfied).await;
@@ -374,7 +383,7 @@ pub async fn sync(workflow: PathBuf, yes: bool) -> CliResult {
         if !confirm("Install these plugins exactly as the workflow records them? They run their own code with your permissions.", yes) {
             return Ok(Some(None));
         }
-        let report = session.api.sync_plugins(PluginSync { graph: GraphSource::graph(graph), approved: true, origin: Origin::Cli }).await?;
+        let report = session.api.sync_plugins(PluginSync { graph, approved: true, origin: Origin::Cli }).await?;
         let names: Vec<String> = report.installed.iter().map(|p| p.name.clone()).chain(report.remaining.satisfied.iter().cloned()).collect();
         for p in &report.installed {
             println!("installed {} {}: {}", p.name, p.version, source_text(p));

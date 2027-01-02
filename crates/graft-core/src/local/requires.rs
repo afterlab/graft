@@ -1,9 +1,10 @@
 //! `requires.plugins`: recorded on save (source, version, commit of every plugin a workflow uses),
-//! checked on open (missing or different plugins), installed by sync, and vendored into bundles.
+//! checked on open (missing or different plugins), installed by sync, and vendored into bundles. What a bundle
+//! brings stays beside its workflow: only an install whose repository cannot be reached asks whether to use it.
 
 use super::{
     LocalEngine,
-    gitplug::{GitInstall, install_source},
+    gitplug::{GitInstall, NoPlan, Planned, install_source},
 };
 use crate::{
     GraphSource, Result,
@@ -11,7 +12,7 @@ use crate::{
     plugin_git::*,
     util::other,
 };
-use graft_graph::{GraphDoc, PluginPin, PluginRequirement, Requires};
+use graft_graph::{GraphDoc, Origin, PluginPin, PluginRequirement, Requires};
 use graft_types::NodeTypeRef;
 use std::{
     collections::BTreeSet,
@@ -225,12 +226,14 @@ impl LocalEngine {
             let same = installed.and_then(|p| p.source.as_ref()).is_some_and(|s| {
                 s.commit.as_deref() == Some(commit)
                     && GitSource::parse(&s.location).is_ok_and(|g| g.id() == src.id())
+                    // The commit says nothing about files that came out of a bundle: they are the same when their hash is.
+                    && (s.bundle.is_none() || s.hash == pin.hash)
             });
             if same {
                 check.satisfied.push(name.clone());
                 continue;
             }
-            let in_store = store::entry_dir(&self.config.data_dir, &src, commit).is_dir();
+            let in_store = store::has(&self.config.data_dir, &src, commit);
             let cmd = format!("graft plugin add {}@{commit}", install_source(&src));
             check.needs.push(need(
                 if installed.is_some() {
@@ -253,7 +256,23 @@ impl LocalEngine {
         }
     }
 
-    /// Installs every plugin a workflow needs, exactly as recorded (one question for all of them).
+    /// The folder of the workflow `src`. One that is handed over whole, without its folder, may be open here.
+    fn folder_of(&self, src: &GraphSource, graph: &GraphDoc) -> Option<PathBuf> {
+        match src {
+            GraphSource::Doc { doc } => self.doc_dir(doc),
+            GraphSource::Graph { dir: Some(dir), .. } => std::path::absolute(dir).ok(),
+            GraphSource::Graph { dir: None, .. } => self.list_docs().into_iter().find_map(|d| {
+                let same = self
+                    .graph_of(&d.doc)
+                    .is_ok_and(|(_, open)| open.id == graph.id && open.requires == graph.requires);
+                same.then(|| self.doc_dir(&d.doc)).flatten()
+            }),
+            GraphSource::Recipe { .. } => None,
+        }
+    }
+
+    /// Installs every plugin a workflow needs, at the commit it records, from its repository (one question for all of
+    /// them). One whose repository cannot be reached is asked about on its own when the workflow's bundle has a copy.
     pub(crate) async fn sync_plugins_req(&self, req: PluginSync) -> Result<SyncReport> {
         let graph = self.graph_for(&req.graph).await?;
         let check = self.check_requires(&graph.requires);
@@ -266,7 +285,8 @@ impl LocalEngine {
                 .filter(|n| n.install.is_none())
                 .map(|n| (n.name.clone(), n.why_manual())),
         );
-        let mut plans = Vec::new();
+        let folder = self.folder_of(&req.graph, &graph);
+        let (mut plans, mut copies) = (Vec::new(), Vec::new());
         for need in check.needs.iter().filter(|n| n.install.is_some()) {
             let src =
                 GitSource::parse_with_url(&need.source, need.url.as_deref()).map_err(other)?;
@@ -274,26 +294,59 @@ impl LocalEngine {
                 src,
                 version: Some(need.version.clone()),
                 commit: need.commit.clone(),
-                expect_hash: need.hash.clone(),
+                recorded_hash: need.hash.clone(),
                 replace: true,
                 pin: false,
             };
-            match self.plan(install).await {
-                Ok(p) => plans.push(p),
-                Err(e) => report.failed.push((need.name.clone(), e.to_string())),
+            let why = match self.plan_or_why(install.clone()).await? {
+                Ok(p) => {
+                    plans.push(p);
+                    continue;
+                }
+                Err(why) => why,
+            };
+            let copy = match (&why, &folder) {
+                (NoPlan::Unreachable(_), Some(folder)) => self.plan_copy(folder, install).await,
+                _ => Ok(None),
+            };
+            match copy {
+                Ok(Some(copy)) => copies.push((need.name.clone(), copy, why.to_string())),
+                Ok(None) => report.failed.push((need.name.clone(), why.to_string())),
+                Err(e) => report
+                    .failed
+                    .push((need.name.clone(), format!("{why}; {e}"))),
             }
         }
+        let mut names = Vec::new();
         if !plans.is_empty() {
             self.consent(&req.origin, req.approved, &plans).await?;
-            let (names, _) = self.place(plans).await?;
-            let infos = self.plugin_infos();
-            report.installed = names
-                .iter()
-                .filter_map(|n| infos.iter().find(|p| &p.name == n).cloned())
-                .collect();
+            names = self.place(plans).await?.0;
         }
+        for (name, planned, why) in copies {
+            match self.install_copy(&req.origin, planned, &why).await {
+                Ok(placed) => names.extend(placed),
+                Err(e) => report.failed.push((name, format!("{why}; {e}"))),
+            }
+        }
+        let infos = self.plugin_infos();
+        report.installed = names
+            .iter()
+            .filter_map(|n| infos.iter().find(|p| &p.name == n).cloned())
+            .collect();
         report.remaining = self.check_requires(&graph.requires);
         Ok(report)
+    }
+
+    async fn install_copy(
+        &self,
+        origin: &Origin,
+        planned: Planned,
+        why: &str,
+    ) -> Result<Vec<String>> {
+        if let Some(copy) = &planned.copy {
+            self.consent_to_copy(origin, &planned, copy, why).await?;
+        }
+        Ok(self.place(vec![planned]).await?.0)
     }
 
     /// The vendored files of every git plugin the document pins: `(path inside the bundle, file)`.
@@ -307,15 +360,14 @@ impl LocalEngine {
             ) else {
                 continue;
             };
-            let dir = store::entry_dir(&self.config.data_dir, &src, commit);
-            if !dir.is_dir() {
+            let Some(dir) = self.code_of(&src, commit, pin.hash.as_deref()) else {
                 let short: String = commit.chars().take(12).collect();
                 return Err(other(format!(
                     "{name} {} (commit {short}), which the workflow records, is not in the plugin store, so its source cannot be vendored: `graft plugin sync <workflow>` fetches it (or export without vendoring)",
                     pin.version
                 )));
-            }
-            let rel = src.store_rel(commit);
+            };
+            let rel = src.named_rel(commit);
             let prefix = std::iter::once(VENDOR_DIR.to_owned())
                 .chain(
                     rel.components()
@@ -329,34 +381,14 @@ impl LocalEngine {
         Ok(files)
     }
 
-    /// After a bundle is opened: vendored plugin sources next to the document enter the store when
-    /// their content hash matches the one the document records (installing them still asks).
-    pub(crate) fn adopt_vendored(&self, doc_dir: &Path, requires: &Requires) {
-        for (name, req) in &requires.plugins {
-            let Some(pin) = req.pin() else { continue };
-            let (Ok(src), Some(commit), Some(hash)) = (
-                GitSource::parse_with_url(&pin.source, pin.url.as_deref()),
-                pin.commit.as_deref(),
-                pin.hash.as_deref(),
-            ) else {
-                continue;
-            };
-            let vendored = src
-                .store_rel(commit)
-                .components()
-                .fold(doc_dir.join(VENDOR_DIR), |p, c| p.join(c));
-            if !vendored.is_dir() {
-                continue;
-            }
-            match store::adopt(&self.config.data_dir, &src, commit, &vendored, hash) {
-                Ok(dir) => tracing::info!(
-                    "bundle: vendored {name} {} placed in the plugin store at {}",
-                    pin.version,
-                    dir.display()
-                ),
-                Err(e) => tracing::warn!("bundle: vendored {name} was not used: {e}"),
-            }
-        }
+    /// Where the code a workflow records lies here: out of a bundle under its hash, else in the store.
+    fn code_of(&self, src: &GitSource, commit: &str, hash: Option<&str>) -> Option<PathBuf> {
+        let data = &self.config.data_dir;
+        let of_bundle = hash.and_then(|h| store::bundle_dir(data, h));
+        let before = store::store_root(data).join(src.named_rel(commit));
+        let places = [Some(store::entry_dir(data, src, commit)), Some(before)];
+        let mut places = of_bundle.into_iter().chain(places.into_iter().flatten());
+        places.find(|dir| dir.is_dir())
     }
 }
 

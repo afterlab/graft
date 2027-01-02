@@ -326,7 +326,7 @@ impl PluginsWindow {
                         .as_deref()
                         .map(|c| format!("commit {}  ", short(c)))
                         .unwrap_or_default();
-                    format!("{version}  {commit}{}", s.location)
+                    format!("{version}  {commit}{}", s.place())
                 }
                 None if p.origin == PluginOrigin::User => p
                     .root

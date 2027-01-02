@@ -227,8 +227,8 @@ impl Shell {
         self.export_workflow_with(false, window, cx);
     }
 
-    /// File > Export Workflow (with plugin sources when `vendor`: the bundle then opens and installs
-    /// its git plugins without a network).
+    /// File > Export Workflow (with plugin sources when `vendor`: for when a repository cannot be
+    /// reached; the app asks before it uses one).
     /// One that uses assets asks first which of them go along.
     pub(crate) fn export_workflow_with(
         &mut self,

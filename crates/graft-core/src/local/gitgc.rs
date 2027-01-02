@@ -57,6 +57,27 @@ fn entries(root: &Path, rel: &Path, out: &mut Vec<(PathBuf, String, String)>) {
     }
 }
 
+/// Code that came out of bundles, named by what it said it was.
+fn of_bundles(root: &Path, out: &mut Vec<(PathBuf, String, String)>) {
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let (shown, commit) = match store::origin(&path) {
+            Some(o) => {
+                let bundle = o.bundle.unwrap_or_default();
+                (
+                    format!("{} (from the bundle {bundle})", o.address),
+                    o.commit,
+                )
+            }
+            None => ("from a bundle".to_owned(), String::new()),
+        };
+        out.push((path, shown, commit));
+    }
+}
+
 fn prune_empty(root: &Path, mut dir: PathBuf) {
     while dir != root && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_none()) {
         if std::fs::remove_dir(&dir).is_err() {
@@ -78,6 +99,7 @@ impl LocalEngine {
             if let Ok(src) = entry.git_source() {
                 keep.insert(store::entry_dir(data, &src, &entry.commit));
             }
+            keep.extend(lock::tree_of(data, entry));
         }
         for doc in self.list_docs() {
             let Ok((_, graph)) = self.graph_of(&doc.doc) else {
@@ -89,6 +111,7 @@ impl LocalEngine {
                     && let Ok(src) = GitSource::parse_with_url(&pin.source, pin.url.as_deref())
                 {
                     keep.insert(store::entry_dir(data, &src, commit));
+                    keep.extend(pin.hash.as_deref().and_then(|h| store::bundle_dir(data, h)));
                 }
             }
         }
@@ -107,6 +130,7 @@ impl LocalEngine {
         let root = store::store_root(&self.config.data_dir);
         let mut found = Vec::new();
         entries(&root, Path::new(""), &mut found);
+        of_bundles(&store::bundle_root(&self.config.data_dir), &mut found);
         let total = found.len();
         let mut report = PluginGcReport::default();
         let mut paths = Vec::new();
@@ -134,7 +158,7 @@ impl LocalEngine {
         let _ops = self.plugin_ops.lock().await;
         for path in paths {
             store::remove_entry(&path).map_err(|e| other(format!("{}: {e}", path.display())))?;
-            if let Some(parent) = path.parent() {
+            if let Some(parent) = path.parent().filter(|p| p.starts_with(&root)) {
                 prune_empty(&root, parent.to_path_buf());
             }
         }

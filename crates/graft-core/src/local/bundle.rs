@@ -194,7 +194,8 @@ impl LocalEngine {
 
     /// Opens a bundle: a folder opens its `workflow.graft` in place; a zip is unpacked first
     /// (into `dest`, or a new folder named after it next to it). Inputs whose content no longer
-    /// matches their hash are logged and reported by `validate` (`file.hash_changed`).
+    /// matches their hash are logged and reported by `validate` (`file.hash_changed`). Plugin sources it brings stay beside
+    /// the workflow; nothing of them is installed or goes into the plugin store.
     pub(crate) fn import_bundle(&self, path: &Path, dest: Option<PathBuf>) -> Result<DocId> {
         let doc_path = if path.is_dir() {
             // A folder of the first releases holds an older document name.
@@ -212,9 +213,6 @@ impl LocalEngine {
             path: doc_path.clone(),
         })?;
         let (_, graph) = self.graph_of(&id)?;
-        if let Some(dir) = doc_path.parent() {
-            self.adopt_vendored(dir, &graph.requires);
-        }
         for d in self
             .file_diagnostics(&graph, doc_path.parent())
             .iter()
