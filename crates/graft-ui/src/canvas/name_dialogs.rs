@@ -186,7 +186,7 @@ pub(super) fn details(canvas: &Entity<CanvasView>, target: InputTarget, chip: Ch
         let Some(view) = canvas.upgrade() else { return };
         let files = {
             let view = view.read(cx);
-            files_of(&chip, &view.editor.doc().assets, view.workflow_folder().as_deref())
+            files_of(&chip, &view.editor.with(|s| s.to_show()).assets, view.workflow_folder().as_deref())
         };
         dialog::open(window, cx, |held, _, _| Details { held, canvas, target, chip, gets, files });
     });

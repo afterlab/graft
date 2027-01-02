@@ -35,6 +35,8 @@ mod copy_tests;
 #[cfg(test)]
 mod dock_tests;
 #[cfg(test)]
+mod elsewhere_tests;
+#[cfg(test)]
 mod fault_tests;
 mod find_action;
 #[cfg(test)]

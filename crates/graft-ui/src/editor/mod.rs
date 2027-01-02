@@ -108,6 +108,11 @@ impl Editor {
         self.with(|s| s.path().cloned())
     }
 
+    /// The file at this full path, if the workflow may read it: nothing else is shown on its cards.
+    pub fn readable(&self, path: std::path::PathBuf) -> Option<std::path::PathBuf> {
+        self.with(|s| s.reads(&path)).then_some(path)
+    }
+
     pub fn is_dirty(&self) -> bool {
         self.with(|s| s.is_dirty())
     }

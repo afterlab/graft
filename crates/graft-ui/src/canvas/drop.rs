@@ -93,7 +93,7 @@ impl CanvasView {
         let label = import::file_label(path);
         match import::inspect_file(path) {
             Found::Settings(p) => self.open_settings(&p, &label, cx),
-            Found::Comfy(doc) => self.open_comfy(&doc, &label, cx),
+            Found::Comfy(doc) => self.open_comfy(&doc, &label, Some(path), cx),
             Found::Graft | Found::Plain => self.notice(format!(
                 "{label} carries no Graft workflow and no generation settings."
             )),
@@ -150,12 +150,16 @@ impl CanvasView {
         &mut self,
         doc: &import::comfy::ComfyDoc,
         source: &str,
+        file: Option<&Path>,
         cx: &mut Context<Self>,
     ) {
         let models = self.engine.as_ref().map(|e| e.models());
         let catalog = self.editor.catalog().clone();
         match import::import_comfy(doc, source, &catalog, models.as_deref()) {
             Ok(imported) => {
+                if let Some(file) = file {
+                    self.flag_outside(&imported.doc, file);
+                }
                 self.open_workflow(imported.doc, None, cx);
                 let mut msg = format!(
                     "Opened the ComfyUI workflow of {source}: {} of {} nodes converted.",
@@ -182,7 +186,7 @@ impl CanvasView {
         let Some(doc) = import::comfy::recognise_file(path) else {
             return false;
         };
-        self.open_comfy(&doc, &import::file_label(path), cx);
+        self.open_comfy(&doc, &import::file_label(path), Some(path), cx);
         true
     }
 
@@ -317,7 +321,7 @@ impl CanvasView {
         for read in opened {
             match read {
                 Read::Settings(p, label) => self.open_settings(&p, &label, cx),
-                Read::Comfy(doc, label) => self.open_comfy(&doc, &label, cx),
+                Read::Comfy(doc, label, file) => self.open_comfy(&doc, &label, Some(&file), cx),
                 Read::File { .. } => {}
             }
         }
@@ -341,7 +345,7 @@ enum Incoming {
 /// What a file turned out to be.
 enum Read {
     Settings(Box<import::a1111::Params>, String),
-    Comfy(Box<import::comfy::ComfyDoc>, String),
+    Comfy(Box<import::comfy::ComfyDoc>, String, PathBuf),
     /// Where the file for this node is.
     File { name: String, node: &'static str, file: std::io::Result<PathBuf> },
 }
@@ -353,7 +357,7 @@ fn read_in(file: Incoming, dir: &Path) -> Read {
         Incoming::Load(path, node) => (path, node),
         Incoming::Image(path) => match import::inspect_file(&path) {
             Found::Settings(p) => return Read::Settings(Box::new(p), import::file_label(&path)),
-            Found::Comfy(doc) => return Read::Comfy(Box::new(doc), import::file_label(&path)),
+            Found::Comfy(doc) => return Read::Comfy(Box::new(doc), import::file_label(&path), path),
             Found::Graft | Found::Plain => (path, "LoadImage"),
         },
     };

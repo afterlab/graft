@@ -46,7 +46,7 @@ impl Store {
             .ok_or("the engine did not answer")?
             .map_err(|e| e.to_string())?;
         if let Some(path) = path {
-            engine.with_session(&id, |s| s.mark_saved(path));
+            engine.is_file_of(&id, path);
         }
         Ok(Store::Engine {
             engine: engine.clone(),

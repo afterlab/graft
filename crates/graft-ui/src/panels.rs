@@ -188,8 +188,8 @@ impl PanelSet {
         cx.subscribe(&outputs, move |_, event: &ViewerEvent, cx| {
             tracing::info!(?event, "viewer event");
             match event {
-                ViewerEvent::RestoreGraph { graph } => canvas.update(cx, |view, cx| {
-                    view.flag_outside(graph);
+                ViewerEvent::RestoreGraph { graph, file } => canvas.update(cx, |view, cx| {
+                    view.flag_outside(graph, file);
                     view.open_workflow((**graph).clone(), None, cx)
                 }),
                 ViewerEvent::MaskSaved { path } => {

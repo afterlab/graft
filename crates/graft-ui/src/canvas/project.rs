@@ -149,7 +149,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
     };
     if graft_graph::assets::is_asset_node(&node.ty) {
         let path = editor.path();
-        super::asset_node::shape(&mut view, node, doc, used_outputs, path.as_deref().and_then(std::path::Path::parent));
+        super::asset_node::shape(&mut view, node, &editor.with(|s| s.to_show()), used_outputs, path.as_deref().and_then(std::path::Path::parent));
     }
     view
 }

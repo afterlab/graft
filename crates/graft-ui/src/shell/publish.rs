@@ -17,7 +17,9 @@ pub(crate) enum Resume {
 }
 
 pub(crate) struct PublishAsk {
-    sites: Vec<String>,
+    pub(super) sites: Vec<String>,
+    /// The files and folders that go there, or what the workflow makes of them.
+    pub(super) files: Vec<String>,
     title: String,
     doc: Arc<graft_graph::GraphDoc>,
     resume: Resume,
@@ -71,7 +73,7 @@ impl Shell {
         let (doc, title) = self.panels.graph().read(cx).current_workflow();
         let vars = engine.variables();
         let plain = move |name: &str| vars.get(name).ok().flatten().and_then(|v| v.value);
-        let sites = engine.publish_trust().before_run(&doc, &plain);
+        let sites = engine.publish_trust().to_ask(&doc, &plain);
         if sites.is_empty() {
             return false;
         }
@@ -86,6 +88,7 @@ impl Shell {
             title
         };
         self.publish_ask = Some(PublishAsk {
+            files: engine.files_sent(&doc),
             sites,
             title,
             doc,
@@ -144,12 +147,19 @@ impl Shell {
         let yours = graft_core::publish_trust::assets_sent(&ask.doc);
         let yours =
             (!yours.is_empty()).then(|| format!("It sends your asset {}.", yours.join("; ")));
+        let files = (!ask.files.is_empty()).then(|| {
+            format!(
+                "It sends these files, or what it makes of them: {}.",
+                ask.files.join("; ")
+            )
+        });
         Some(
             Dialog::new("publish-ask", format!("Let {} send to these sites?", ask.title), &held)
                 .question()
-                .text("This workflow came from outside this computer and sends pictures or data over the network. It will contact:")
+                .text("These addresses came with a file that was not made on this computer. The workflow sends pictures or data over the network. It will contact:")
                 .child(div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).pl(theme::px_space(tk::Space::S)).children(sites))
                 .children(yours.map(|y| div().id("publish-assets").role(Role::Paragraph).aria_label(y.clone()).child(y)))
+                .children(files.map(|f| div().id("publish-files").role(Role::Paragraph).aria_label(f.clone()).child(f)))
                 .text("A key from Preferences > Variables goes only to the sites its \"Only send to\" names. You are asked once for this workflow, until its addresses change.")
                 .cautious(true)
                 .cancel("Cancel", cx.listener(|this, _: &(), window, cx| {
@@ -285,9 +295,13 @@ mod tests {
         assert!(!gate(cx) && !gate(cx));
 
         // A workflow made on this machine never asks, and is remembered as made here.
-        engine
-            .publish_trust()
-            .made_here("0193c6a8-0000-7000-8000-000000000002");
+        engine.publish_trust().saved(
+            &graft_graph::GraphDoc::load(&workflow(
+                "0193c6a8-0000-7000-8000-000000000002",
+                "https://api.example.com/upload",
+            ))
+            .unwrap(),
+        );
         open(
             cx,
             "mine.graft",

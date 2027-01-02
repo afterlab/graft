@@ -42,7 +42,7 @@ impl OutputsPanel {
 
     pub(super) fn restore_graph(&mut self, id: ItemId, cx: &mut Context<Self>) {
         let Some(item) = self.item(id) else { return };
-        let (name, text) = (item.name.clone(), item.graph.clone());
+        let (name, text, file) = (item.name.clone(), item.graph.clone(), item.path.clone());
         let Some(text) = text else {
             self.say(Severity::Warn, format!("{name} carries no workflow"), cx);
             return;
@@ -57,7 +57,7 @@ impl OutputsPanel {
                     });
                 let title = Some(doc.meta.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "untitled".into());
                 let summary = format!("Restored workflow \u{201c}{title}\u{201d} from {name}: {} nodes, {links} links", doc.nodes.len());
-                cx.emit(ViewerEvent::RestoreGraph { graph: Arc::new(doc) });
+                cx.emit(ViewerEvent::RestoreGraph { graph: Arc::new(doc), file });
                 self.say(Severity::Info, summary, cx);
             }
             Err(e) => self.say(Severity::Error, format!("The workflow in {name} cannot be read: {e}"), cx),

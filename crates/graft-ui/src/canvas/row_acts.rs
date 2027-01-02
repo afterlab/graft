@@ -131,6 +131,11 @@ impl CanvasView {
                 _ => None,
             });
         drop(graph);
+        // Kept relative (a located or bundled input) it is relative to the document's folder.
+        let image = image.and_then(|p| {
+            let dir = self.workflow_folder().filter(|_| p.is_relative());
+            self.editor.readable(dir.map_or(p.clone(), |dir| dir.join(&p)))
+        });
         self.log(format_args!("mask painter {}.{}", target.node, target.port));
         cx.emit(CanvasEvent::PaintMask { target, image });
     }

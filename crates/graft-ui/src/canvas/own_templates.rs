@@ -51,6 +51,7 @@ impl CanvasView {
             return Ok(source);
         }
         let graph = Self::read_graph(&path)?;
+        self.flag_outside(&graph, &path);
         let name = docfile::stem(&path).unwrap_or_default();
         Ok(TemplateSource { graph: self.to_take_away(graph, Some(&path)), name, picture: None })
     }
