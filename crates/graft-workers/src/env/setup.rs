@@ -8,8 +8,8 @@ use super::failure;
 pub use super::failure::{FailureKind, SetupFailure};
 use super::{EnvError, EnvId, EnvInfo, EnvManager, EnvState, project, sizes, uv_pin};
 use graft_types::fs_util::size_label;
-use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A setup step, the same across environments (sizes are summed).
 #[derive(
@@ -126,7 +126,7 @@ pub struct SetupProgress {
 }
 
 /// Unpacked wheels take about twice their download (measured on the PyTorch environments); uv's
-/// cache holds one unpacked copy and every environment another.
+/// cache holds one unpacked copy, and an environment another only where it cannot share that one.
 const UNPACK_FACTOR: u64 = 2;
 const DISK_MARGIN: u64 = 2 << 30;
 
@@ -507,14 +507,16 @@ impl EnvManager {
             packages: 0,
             needed: !envs.is_empty(),
         });
-        // Every environment unpacks its own copy of what it installs, next to uv's unpacked cache.
+        // Where an environment cannot share the files of uv's unpacked cache, it unpacks its own copy of what it installs.
         let by_name: std::collections::BTreeMap<(&str, &str), u64> = torch
             .iter()
             .chain(&deps)
             .map(|p| ((p.name.as_str(), p.version.as_str()), p.bytes.unwrap_or(0)))
             .collect();
+        let own_copies = !envs.is_empty() && !self.shares_with_cache();
         let installed_bytes: u64 = installs
             .iter()
+            .filter(|_| own_copies)
             .map(|(n, v, _)| by_name.get(&(n.as_str(), v.as_str())).copied().unwrap_or(0))
             .sum();
         let disk_needed = if envs.is_empty() {
@@ -534,6 +536,30 @@ impl EnvManager {
             build,
             ..Default::default()
         }
+    }
+
+    /// Whether an environment's files can be those of uv's cache: on one drive that can link (uv then clones or links
+    /// them). Tried with a small file, in the nearest folders that are there.
+    fn shares_with_cache(&self) -> bool {
+        static TRIAL: AtomicUsize = AtomicUsize::new(0);
+        if std::env::var("UV_LINK_MODE").is_ok_and(|m| m == "copy") {
+            return false;
+        }
+        let there = |p: &Path| p.ancestors().find(|a| a.is_dir()).map(Path::to_path_buf);
+        let (Some(cache), Some(envs)) = (there(&self.cache_dir), there(&self.data_dir.join("e")))
+        else {
+            return false;
+        };
+        let name = format!(
+            ".graft-link-{}-{}",
+            std::process::id(),
+            TRIAL.fetch_add(1, Ordering::Relaxed)
+        );
+        let (from, to) = (cache.join(&name), envs.join(format!("{name}-to")));
+        let linked = std::fs::write(&from, b"x").is_ok() && (self.link)(&from, &to).is_ok();
+        let _ = std::fs::remove_file(&to);
+        let _ = std::fs::remove_file(&from);
+        linked
     }
 
     fn empty_plan(&self, notes: Vec<String>) -> SetupPlan {

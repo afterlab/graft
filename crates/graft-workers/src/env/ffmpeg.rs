@@ -135,7 +135,7 @@ pub fn install(
         let detail = format!("{what}: {e}");
         failure::failure(failure::classify(&detail), detail, bin)
     };
-    let staging = bin.join(".download");
+    let staging = staging(bin);
     fs::create_dir_all(&staging).map_err(|e| io("creating the download folder", e))?;
     let part = staging.join("ffmpeg.zip.part");
     let on_bytes = |done: u64| progress(done, WINDOWS_SIZE);
@@ -201,7 +201,7 @@ pub fn install(
             ));
         }
     }
-    if let Err(e) = graft_types::fs_util::remove_dir_all(&staging) {
+    if let Err(e) = fetched_all(bin) {
         tracing::warn!("{}: {e}", staging.display());
     }
     let (b, a) = (
@@ -211,9 +211,37 @@ pub fn install(
     Ok((a, b))
 }
 
+/// Where the download of ffmpeg lies while it comes.
+fn staging(bin: &Path) -> PathBuf {
+    bin.join(".download-ffmpeg")
+}
+
+/// Removes that folder, once what came is in its place.
+fn fetched_all(bin: &Path) -> std::io::Result<()> {
+    graft_types::fs_util::remove_dir_all(&staging(bin))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::command_for;
+    use super::{command_for, fetched_all, staging};
+
+    /// The first setup on Windows downloads both at once, and uv is done first.
+    #[test]
+    fn what_uv_leaves_behind_is_not_the_download_of_ffmpeg() {
+        let bin = std::env::temp_dir().join(format!("graft-staging-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&bin);
+        let uv = crate::env::uv_pin::staging(&bin);
+        for (folder, part) in [(staging(&bin), "ffmpeg.zip.part"), (uv, "uv.part")] {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(part), b"half").unwrap();
+        }
+        crate::env::uv_pin::fetched_all(&bin).unwrap();
+        assert!(staging(&bin).join("ffmpeg.zip.part").is_file());
+        std::fs::create_dir_all(crate::env::uv_pin::staging(&bin)).unwrap();
+        fetched_all(&bin).unwrap();
+        assert!(crate::env::uv_pin::staging(&bin).is_dir());
+        let _ = std::fs::remove_dir_all(&bin);
+    }
 
     #[test]
     fn package_command_follows_the_distribution() {
